@@ -7,11 +7,14 @@ struct Scene {
  motion: vec4f, // free surface amplitude, impulse, angular velocity
  source: vec4f, // touch, fill rate, reset
  light: vec4f, // pulse, fire, remaining spray lifetime
+ force: vec4f, // lateral, depth, vertical, shock
  ink: vec4f, // advection step, clear, injecting, simulation active
 }
 struct Bodies {
  gas: array<vec4f,BUBBLE_COUNT>,
- drops: array<vec4f,DROP_COUNT>,
+ drops: array<vec4f,DROP_COUNT>, // negative radius marks adhesion
+ velocity: array<vec4f,DROP_COUNT>,
+ impacts: array<vec4f,DROP_COUNT/4>,
 }
 @group(0) @binding(0) var<uniform> s:Scene;
 @group(0) @binding(1) var field:texture_3d<f32>;
@@ -90,7 +93,24 @@ fn propagate(@builtin(global_invocation_id) id:vec3u){
  let drive=-dot(xz,clamp(s.motion.zw,vec2f(-2.),vec2f(2.)))*.00012;
  let pump=sin(10.*xz.x+4.*s.fluid.z)*cos(8.*xz.y-2.7*s.fluid.z);
  let v=.974*cell.a+.24*lap.x+.084*lap.y-.0024*h+.0031*impulse+drive+.00017*pump;
- let y=clamp(h+v,-.124,.124);
+ var force=0.;
+ if(s.force.w>0.){
+  let dir=s.force.xy/max(.25,length(s.force.xy));
+  let d=xz-dir*.43;
+  let ring=dot(d,d)*19.;
+  force=s.force.w*(.0038*(1.-ring)*exp(-ring)+.0017*dot(xz,s.force.xy));
+ }
+ if(s.light.z>0.){
+  for(var j=0;j<DROP_COUNT/4;j++){
+   let hit=bodies.impacts[j];
+   if(hit.z>0.){
+    let offset=xz-hit.xy;
+    let dist=dot(offset,offset)*135.;
+    force-=.005*hit.z*(1.-dist)*exp(-dist)/max(1.,120.*s.fluid.w);
+   }
+  }
+ }
+ let y=clamp(h+v+force,-.245,.245);
  let meniscus=.021*exp(-max(0.,depth)*35.);
  textureStore(nextMap,i,vec4f(y+meniscus,y,1.,y-h));
 }
@@ -121,27 +141,124 @@ fn advect(@builtin(global_invocation_id) id:vec3u){
   let submerged=-water(p);
   let rad=min(ball.w+s.fluid.w*.073,size);
   particles.gas[i]=vec4f(p,select(0.,rad,submerged>0.));
- }else if(i<BUBBLE_COUNT+DROP_COUNT){
-  let j=i-BUBBLE_COUNT;
-  let ball=particles.drops[j];
-  // Stored w is flight age, negative when the drop has rejoined the pool.
-  var age=ball.w+s.fluid.w;
-  var p=ball.xyz;
-  if(s.source.w>.5||s.motion.x<.08){age=-1.;}
-  else if(ball.w<0.){
-   if(s.motion.y>.34){
-    let xz=s.source.xy+(r.xy-.5)*.24;
-    p=levelPos(xz,heightAt(xz));
-    age=.001;
-   }else{age=-1.;}
-  }else{
-   p+=s.water*vec3f((r.x-.5)*.95,.85+r.z-7.5*age,(r.y-.5)*.67)*s.fluid.w;
-   if(body(p)>-thick||age>.52||(age>.055&&water(p)<0.)){age=-1.;}
+ }else if(i<BUBBLE_COUNT+DROP_COUNT/4){
+  // One invocation owns an entire four-node liquid ligament. Neighbours
+  // exchange momentum until the neck exceeds its capillary break length.
+  let group=i-BUBBLE_COUNT;
+  let start=group*4u;
+  let drive=s.force.w;
+  let dt=s.fluid.w;
+  var hit=vec4f(0.);
+  var launch=false;
+  var origin=vec3f(0.);
+  var jet=vec3f(0.);
+  var radius=0.;
+  var empty=true;
+  for(var k=0u;k<4u;k++){
+   if(particles.drops[start+k].w!=0.){empty=false;}
   }
-  particles.drops[j]=vec4f(p,age);
+  let seed=a+floor(t*8.)*13.;
+  let u=vec3f(hash(seed),hash(seed+9.),hash(seed+41.));
+  let energy=max(drive,s.motion.y*.52);
+  let clear=s.source.w>.5||s.motion.x<.08;
+  // Short independent breakup delays prevent a simultaneous curtain of jets.
+  let ready=fract(t*12.+a*.618034)<.36+dt*6.;
+  if(!clear&&empty&&ready&&energy>.18+.077*f32(group)){
+   // Search in the direction of the surge. Prefer rising crests with
+   // room overhead, skipping candidates outside the heart.
+   let dir=s.force.xy/max(.25,length(s.force.xy));
+   // The leading edge climbs the glass while the returning sheet
+   // folds inward. Sample different parts of the crest for each jet.
+   let lane=fract(f32(group)*.618034);
+   let focus=dir*(.47-.78*lane);
+   var score=-100.;
+   for(var trial=0;trial<8;trial++){
+    let b=seed+f32(trial)*1.71;
+    let xz=(vec2f(hash(b+3.),hash(b+21.))-.5)*vec2f(.98,.56)
+           +mix(s.source.xy*.53,focus,drive);
+    let wave=surface(xz);
+    let p=levelPos(xz,heightAt(xz));
+    let rank=wave.g+wave.a*6.-length(xz-focus)*.36*drive;
+    if(wave.b>.8&&body(p)<-thick-.047&&rank>score){
+     score=rank;origin=p;
+     let slope=waveNormal(xz)*s.water;
+     jet=vec3f((u.x-.5)*1.3+dir.x*(.72-1.74*lane)+.36*slope.x,
+          .91+energy*(1.04+2.65*u.y)+clamp(wave.a*32.,-.3,.65),
+          (u.z-.5)*1.4+dir.y*(.72-1.74*lane)+.36*slope.z);
+     radius=(.014+.023*r.y+.015*drive)*s.motion.x;
+     launch=true;
+    }
+   }
+  }
+  let steps=max(1,i32(ceil(dt*120.)));
+  let h=dt/f32(steps);
+  let acc=s.water*vec3f(8.*s.force.x,-8.6+7.*s.force.z,8.*s.force.y);
+  for(var k=0u;k<4u;k++){
+   let j=start+k;
+   let d=particles.drops[j];
+   let m=particles.velocity[j];
+   var p=d.xyz;var v=m.xyz;var age=m.w;
+   var stuck=d.w<0.;
+   var rad=abs(d.w);
+   if(clear){particles.drops[j]=vec4f(0.);continue;}
+   if(launch){
+    let f=f32(k)/3.;
+    let jitter=hash(seed+f*7.);
+    rad=radius*mix(1.,.48,f)*(.78+.36*jitter);
+    p=origin+s.water[1]*rad*.25;
+    v=s.water*(jet*(.34+.66*f)+vec3f((jitter-.5)*.51,.21*jitter,(hash(seed+f*13.)-.5)*.44));
+    age=0.;
+   }
+   if(rad==0.){continue;}
+   for(var sub=0;sub<steps;sub++){
+    age+=h;
+    if(stuck){
+     let n=normal(p);
+     let tangent=acc-n*dot(n,acc);
+     // Small drops pin longer. A sharp outward pull strips the wall.
+     if(dot(acc,n)<-10.&&drive>.6){
+      stuck=false;v-=n*.57;p-=n*rad*.55;
+     }else{
+      let glide=smoothstep(.12,.7,age)*(.16+rad*6.);
+      v=(v-n*dot(v,n)+tangent*h*glide)*exp(-h*12.);
+      p+=v*h;
+      p-=normal(p)*(body(p)+thick+rad*.58);
+      rad*=exp(-h*(.18+smoothstep(1.65,2.7,age)*4.));
+     }
+    }else{
+     v+=acc*h;
+     p+=v*h;
+     let gap=body(p)+thick+rad;
+     if(gap>0.){
+      let n=normal(p);
+      p-=n*gap;
+      v-=n*max(0.,dot(n,v));
+      v*=.32;stuck=true;
+     }
+    }
+    if(age>.035&&water(p)<rad*.32){
+     hit=vec4f((p*s.water).xz,min(1.,rad*length(v)*6.),1.);
+     rad=0.;break;
+    }
+    if(age>3.1||rad<.005){rad=0.;break;}
+   }
+   if(k>0u&&rad>0.&&!stuck){
+    let prev=particles.drops[j-1u];
+    let delta=p-prev.xyz;
+    let dist=length(delta);
+    let rest=prev.w+rad;
+    if(prev.w>0.&&dist>rest*.72&&dist<rest*1.65){
+     let pull=delta*((dist-rest*.72)/dist)*min(3.,dt*85.);
+     v-=pull;
+     particles.velocity[j-1u]+=vec4f(pull*sq(rad/prev.w),0.);
+    }
+   }
+   particles.drops[j]=vec4f(p,select(rad,-rad,stuck));
+   particles.velocity[j]=vec4f(v,age);
+  }
+  particles.impacts[group]=hit;
  }
 }
-
 fn safe(d:vec3f,n:vec3f,f:f32)->vec3f{
  let v=refract(d,n,f);
  return select(reflect(d,n),v,dot(v,v)>.5);
@@ -220,7 +337,8 @@ fn spread(@builtin(global_invocation_id) id:vec3u){
  let fine=sin(q.zxy*59.-q.yzx*96.+vec3f(2.7,-2.8,1.7)*t);
  let slosh=clamp(s.motion.zw,vec2f(-2.),vec2f(2.))*vec2f(.085,.044);
  let fan=smoothstep(.35,.76,f)*q.x*.54;
- let drift=vec3f(slosh.x+fan,.12,slosh.y);
+ let stir=s.force.w*.51*vec3f(s.force.x,s.force.z,s.force.y);
+ let drift=vec3f(slosh.x+fan,.12,slosh.y)+stir;
  // Roll the wake of each plume into counter-rotating eddies.
  let cell=vec2f(17.,21.)*q.xy+vec2f(t*1.1,-t*2.7)+q.z*3.;
  let rolls=vec2f(sin(cell.x)*cos(cell.y),-cos(cell.x)*sin(cell.y));
@@ -355,13 +473,32 @@ fn spray(base:vec3f,a:vec3f,w:vec3f,len:f32)->vec3f{
  var norm=vec3f(0.);
  for(var j=0;j<DROP_COUNT;j++){
   let drop=bodies.drops[j];
-  if(drop.w<=0.){continue;}
-  let r=(.011+.002*f32(j))*smoothstep(0.,.04,drop.w);
-  let delta=drop.xyz-a;
+  if(drop.w==0.){continue;}
+  var r=abs(drop.w);
+  var delta=drop.xyz-a;
+  // Stretch each neck into a tapering capsule until it pinches off.
+  if(drop.w<0.){
+   // A sliding bead leaves a thin tail along its tangent to the glass.
+   let trail=-bodies.velocity[j].xyz*.125;
+   let across=trail-w*dot(trail,w);
+   let f=sat(-dot(delta,across)/max(1.e-7,dot(across,across)));
+   delta+=trail*f;
+   r*=1.-.73*f;
+  }else if(j%4!=0){
+   let prev=bodies.drops[j-1];
+   let axis=prev.xyz-drop.xyz;
+   let span=length(axis)/(r+abs(prev.w));
+   if(prev.w>0.&&span<1.65){
+    let across=axis-w*dot(axis,w);
+    let f=sat(-dot(delta,across)/max(1.e-7,dot(across,across)));
+    delta+=axis*f;
+    r=mix(r,prev.w,f)*(1.-2.95*f*(1.-f)*smoothstep(.38,1.65,span));
+   }
+  }
   let tau=dot(delta,w);
   let v=delta-w*tau;
   let h=r*r-dot(v,v);
-  if(h>0.&&tau>0.&&tau<near){
+  if(h>0.&&tau>0.&&tau-sqrt(h)<near&&tau<len){
    near=tau-sqrt(h);
    norm=normalize(w*near-delta);
   }

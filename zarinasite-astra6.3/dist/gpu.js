@@ -82,9 +82,9 @@ async function setup3D(){
  ctx.configure({device,format,alphaMode:'premultiplied'});
  const sampler=device.createSampler({minFilter:'linear',magFilter:'linear'});
  const buffer=(size,usage)=>device.createBuffer({size,usage});
- const data=new Float32Array(44);
+ const data=new Float32Array(48);
  const uniforms=buffer(data.byteLength,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST);
- const balls=buffer((model.bubbles+model.drops)*16,GPUBufferUsage.STORAGE|GPUBufferUsage.UNIFORM);
+ const balls=buffer((model.bubbles+model.drops*2+model.drops/4)*16,GPUBufferUsage.STORAGE|GPUBufferUsage.UNIFORM);
  function bind(pipeline,resources){
   const entries=Object.entries(resources).map(([key,resource])=>({binding:Number(key),resource}));
   return device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries});
@@ -99,7 +99,7 @@ async function setup3D(){
  const scene={0:{buffer:uniforms},1:field,2:sampler};
  const mixing=dye.map((tex,i)=>bind(ink,{0:scene[0],2:sampler,9:tex,10:dye[i^1]}));
  const passes=fields.map((tex,i)=>({
-  simulate:bind(waves,{...scene,3:tex,4:fields[i^1]}),
+  simulate:bind(waves,{...scene,3:tex,4:fields[i^1],6:{buffer:balls}}),
   bubbles:bind(particles,{...scene,3:tex,5:{buffer:balls}}),
   render:dye.map(d=>bind(glass,{...scene,3:tex,6:{buffer:balls},9:d}))
  }));
@@ -160,17 +160,18 @@ async function setup3D(){
    cues[13]=smooth((charge-timing.fireStart)/(timing.ignite-timing.fireStart));
    // No ray can hit spray before the first launch or after its maximum age.
    if(reset||cues[4]<Math.fround(.08))sprayTime=0;
-   else if(cues[5]>Math.fround(.34))sprayTime=.53;
+   else if(state.shock>.05||cues[5]>.34)sprayTime=3.25;
    else sprayTime=max(0,sprayTime-cues[3]);
    cues[14]=sprayTime;
+   cues[16]=state.fx;cues[17]=state.fz;cues[18]=state.lift;cues[19]=state.shock;
    // A full vessel can drain again. Freeze the last field until then so
    // releasing the heart reveals the same swirls. Clear on the next fill.
    if(reset||f===0)hasInk=false;
    const mixInk=!reduce&&f>0&&f<1&&(hasInk||hold!==null);
-   cues[16]=min(dt,.065);
-   cues[17]=hasInk?0:1;
-   cues[18]=hold!==null?1:0;
-   cues[19]=mixInk?1:0;
+   cues[20]=min(dt,.065);
+   cues[21]=hasInk?0:1;
+   cues[22]=hold!==null?1:0;
+   cues[23]=mixInk?1:0;
    device.queue.writeBuffer(uniforms,0,data);
    const encoder=device.createCommandEncoder();
    const compute=encoder.beginComputePass();

@@ -259,3 +259,26 @@ test('seeded flame matches the original five-layer renderer byte for byte',()=>{
  // Baseline from 0ec7fb5, before caching rows and column weights.
  assert.equal(sha.digest('hex'),'7361aecbc275ec3327016147478508457a505afd6e03d73588ebe18901148d06');
 });
+test('screen-relative shake decays and disabling motion removes both inputs',async()=>{
+ const b=setup({sensor:'granted'}),{sensor,gravity}=b.scene;
+ b.env.orientation=90;
+ b.env.DeviceMotionEvent={requestPermission:async()=>'granted'};
+ await sensor.onclick();
+ b.env.dispatch('deviceorientation',{beta:90,gamma:0});
+ const shake=()=>b.env.dispatch('devicemotion',{acceleration:{x:15,y:0,z:0}});
+ shake();
+ assert(Math.abs(gravity.force[0])<1e-6);
+ assert.equal(gravity.force[1],-1);
+ b.elapse(130);assert.equal(gravity.force,null);
+ await sensor.onclick();shake();assert.equal(gravity.force,null);
+});
+test('raw accelerometer ignores constant gravity but picks up an abrupt change',async()=>{
+ const b=setup({sensor:'granted'}),{sensor,gravity}=b.scene;
+ await sensor.onclick();
+ b.env.dispatch('deviceorientation',{beta:90,gamma:0});
+ for(const x of [0,0,13]){
+  b.elapse(16);b.env.dispatch('devicemotion',{accelerationIncludingGravity:{x,y:9.81,z:0}});
+  assert.equal(Math.abs(gravity.force[0])>.5,x!==0);
+ }
+ await sensor.onclick();
+});
