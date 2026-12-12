@@ -1,0 +1,499 @@
+// Both bases take coordinates into object space. 'water' has its Y axis
+// along the inertial up vector, independent of the animated glass.
+struct Scene {
+ view: mat3x3f,
+ water: mat3x3f,
+ fluid: vec4f, // mean height, fraction, time, dt
+ motion: vec4f, // free surface amplitude, impulse, angular velocity
+ source: vec4f, // touch, fill rate, reset
+ light: vec4f, // pulse, fire, remaining spray lifetime
+}
+struct Bodies {
+ gas: array<vec4f,BUBBLE_COUNT>,
+ drops: array<vec4f,DROP_COUNT>,
+}
+@group(0) @binding(0) var<uniform> s:Scene;
+@group(0) @binding(1) var field:texture_3d<f32>;
+@group(0) @binding(2) var linear:sampler;
+@group(0) @binding(3) var waterMap:texture_2d<f32>;
+@group(0) @binding(4) var nextMap:texture_storage_2d<rgba16float,write>;
+@group(0) @binding(5) var<storage,read_write> particles:Bodies;
+@group(0) @binding(6) var<uniform> bodies:Bodies;
+
+const thick=WALL_WIDTH;
+const aqua=vec3f(.022,.82,1.);
+const fire=vec3f(1.,.112,.032);
+const gold=vec3f(1.,.51,.062);
+fn sat(x:f32)->f32{return clamp(x,0.,1.);}
+fn sq(x:f32)->f32{return x*x;}
+fn fifth(x:f32)->f32{return x*x*x*x*x;}
+fn bell(x:f32,mu:f32,w:f32)->f32{return exp(-sq((x-mu)/w));}
+fn body(p:vec3f)->f32{
+ let tc=vec3f(abs(p.x)*.888888889,.5+p.y*.444444444,abs(p.z)*1.333333333);
+ return textureSampleLevel(field,linear,tc,0.).x;
+}
+fn normal(p:vec3f)->vec3f{
+ let e=vec2f(.013,0.);
+ let g=vec3f(body(p+e.xyy)-body(p-e.xyy),
+                        body(p+e.yxy)-body(p-e.yxy),
+                        body(p+e.yyx)-body(p-e.yyx));
+ // Far from the narrow distance band the sampled field is constant.
+ // Give those internal reflections a finite radial normal.
+ if(dot(g,g)<1.e-12){return normalize(p+vec3f(0.,0.,.00001));}
+ return normalize(g);
+}
+fn levelPos(xz:vec2f,h:f32)->vec3f{return s.water*vec3f(xz.x,h,xz.y);}
+const extent=vec2f(2.24,2.24);
+fn surface(xz:vec2f)->vec4f{
+ return textureSampleLevel(waterMap,linear,xz/extent+.5,0.);
+}
+fn heightAt(xz:vec2f)->f32{
+ if(s.motion.x==0.){return s.fluid.x;}
+ let h=surface(xz);
+ return s.fluid.x+s.motion.x*h.r/max(.22,h.b);
+}
+fn water(p:vec3f)->f32{
+ let v=p*s.water;
+ return v.y-heightAt(v.xz);
+}
+fn waveNormal(xz:vec2f)->vec3f{
+ let e=vec2f(.022,0.);
+ return normalize(s.water*vec3f(heightAt(xz-e.xy)-heightAt(xz+e.xy),.044,
+                            heightAt(xz-e.yx)-heightAt(xz+e.yx)));
+}
+fn neighbor(p:vec2i,h:vec2f)->vec2f{
+ let n=textureLoad(waterMap,p,0);
+ // Reflect rather than absorb the front at dry cells.
+ return select(h,n.ga,n.b>0.);
+}
+@compute @workgroup_size(8,8)
+fn propagate(@builtin(global_invocation_id) id:vec3u){
+ let i=vec2i(id.xy);
+ let dim=vec2f(textureDimensions(waterMap));
+ let xz=((vec2f(i)+.5)/dim-.5)*extent;
+ let p=levelPos(xz,s.fluid.x);
+ let depth=-body(p)-thick;
+ if(depth<-.134||s.source.w>.5){
+  textureStore(nextMap,i,vec4f(0.));return;
+ }
+ let cell=textureLoad(waterMap,i,0);
+ let h=cell.g;
+ let ex=vec2i(1,0);let ez=ex.yx;
+ let q=cell.ga;
+ let lap=neighbor(i+ex,q)+neighbor(i-ex,q)+neighbor(i+ez,q)+neighbor(i-ez,q)-4.*q;
+ // Discrete damped wave equation, c*dt/dx=.49. Zero-mean localized
+ // impulse generates an outgoing ring and a depression behind the crest.
+ let r=xz-s.source.xy;
+ let u=dot(r,r)*58.;
+ let impulse=(1.-u)*exp(-u)*s.motion.y;
+ let drive=-dot(xz,clamp(s.motion.zw,vec2f(-2.),vec2f(2.)))*.00012;
+ let pump=sin(10.*xz.x+4.*s.fluid.z)*cos(8.*xz.y-2.7*s.fluid.z);
+ let v=.974*cell.a+.24*lap.x+.084*lap.y-.0024*h+.0031*impulse+drive+.00017*pump;
+ let y=clamp(h+v,-.124,.124);
+ let meniscus=.021*exp(-max(0.,depth)*35.);
+ textureStore(nextMap,i,vec4f(y+meniscus,y,1.,y-h));
+}
+
+fn hash(a:f32)->f32{
+ var v=fract(vec3f(a)*vec3f(.1031,.1030,.0973));
+ v+=dot(v,v.yzx+33.33);
+ return fract((v.x+v.y)*v.z);
+}
+@compute @workgroup_size(64)
+fn advect(@builtin(global_invocation_id) id:vec3u){
+ let i=id.x;
+ let a=f32(i)+1.;
+ let r=vec3f(hash(a*7.),hash(a+59.),hash(a*17.));
+ let t=s.fluid.z;
+ if(i<BUBBLE_COUNT){
+  var ball=particles.gas[i];
+  let size=.006+.033*r.z*r.z;
+  if(s.source.w>.5||ball.w<=0.){
+   let y=select(-.68+.17*r.y,mix(-.68,s.fluid.x,r.y),s.source.w>.5);
+   ball=vec4f(levelPos(vec2f(r.x-.5,hash(a+12.)*.56-.28),y),select(.0001,size,s.source.w>.5));
+  }
+  let buoyancy=.126+size*5.7+.065*abs(s.source.z);
+  let stream=vec3f(.073*sin(t*3.1+a)+s.motion.z*.027,buoyancy,.05*cos(2.*t-a));
+  var p=ball.xyz+s.water*stream*s.fluid.w;
+  let gap=body(p)+thick+size;
+  if(gap>0.){p-=normal(p)*gap;}
+  let submerged=-water(p);
+  let rad=min(ball.w+s.fluid.w*.073,size);
+  particles.gas[i]=vec4f(p,select(0.,rad,submerged>0.));
+ }else if(i<BUBBLE_COUNT+DROP_COUNT){
+  let j=i-BUBBLE_COUNT;
+  let ball=particles.drops[j];
+  // Stored w is flight age, negative when the drop has rejoined the pool.
+  var age=ball.w+s.fluid.w;
+  var p=ball.xyz;
+  if(s.source.w>.5||s.motion.x<.08){age=-1.;}
+  else if(ball.w<0.){
+   if(s.motion.y>.34){
+    let xz=s.source.xy+(r.xy-.5)*.24;
+    p=levelPos(xz,heightAt(xz));
+    age=.001;
+   }else{age=-1.;}
+  }else{
+   p+=s.water*vec3f((r.x-.5)*.95,.85+r.z-7.5*age,(r.y-.5)*.67)*s.fluid.w;
+   if(body(p)>-thick||age>.52||(age>.055&&water(p)<0.)){age=-1.;}
+  }
+  particles.drops[j]=vec4f(p,age);
+ }
+}
+
+fn safe(d:vec3f,n:vec3f,f:f32)->vec3f{
+ let v=refract(d,n,f);
+ return select(reflect(d,n),v,dot(v,v)>.5);
+}
+fn lightBox(d:vec3f,center:vec3f,across:vec3f,wh:vec2f,softness:f32)->f32{
+ let c=normalize(center);
+ let a=normalize(cross(across,c));
+ let b=cross(c,a);
+ let p=vec2f(dot(d,b),dot(d,a))/wh;
+ let k=dot(d,c);
+ return (1.-smoothstep(1.-softness,1.+softness,sqrt(sqrt(dot(p*p,p*p)))))*smoothstep(0.,.32,k);
+}
+fn studio(v:vec3f)->vec3f{
+ let d=v*s.view;
+ let key=lightBox(d,vec3f(-.72,.79,.38),vec3f(.75,.52,.06),vec2f(.53,.194),.16);
+ let soft=lightBox(d,vec3f(-.72,.79,.38),vec3f(.75,.52,.06),vec2f(.68,.35),.52);
+ let strip=lightBox(d,vec3f(.9,.22,-.1),vec3f(.23,-.88,0),vec2f(.73,.043),.19);
+ let side=lightBox(d,vec3f(-.98,-.25,-.54),vec3f(.28,-1.,-.1),vec2f(.66,.043),.19);
+ let top=lightBox(d,vec3f(.22,.91,-.6),vec3f(.95,-.22,.25),vec2f(.82,.078),.13);
+ let lower=lightBox(d,vec3f(.26,-.96,.28),vec3f(1.,.27,.1),vec2f(.63,.042),.28);
+ var hotSpot=0.;
+ if(s.light.y>0.){hotSpot=bell(d.y,.56+.09*sin(s.fluid.z*6.+d.x*13.),.18)*s.light.y;}
+ return vec3f(1.,.999,1.)*(key*1.35+soft*.21+side*.79+lower*.26+strip*1.1+top*.94)+
+    vec3f(.41,.69,.79)*(.33*sat(d.y)+.11*sat(-d.x))+gold*hotSpot*.57;
+}
+// The ruby front follows gravity and curls through the blue pool.
+fn dye(p:vec3f)->f32{
+ let q=p*s.water;
+ let t=s.fluid.z;
+ // The swirl displaces by at most .101 and the transition extends .14.
+ let front=s.fluid.y*3.98-1.24;
+ if(front<q.y-.242){return 0.;}
+ if(front>q.y+.242){return 1.;}
+ let swirl=sin(9.*q.x-3.*t+2.*sin(4.*q.z+2.2*t))*.062+.039*cos(13.*q.z+7.*q.x+t*4.);
+ let h=q.y+swirl;
+ return smoothstep(h-.14,h+.14,front);
+}
+fn colorGlass(p:vec3f,d:vec3f,hot:f32)->vec3f{
+ let v=d*s.view;
+ let h=.62+.46*v.y+.26*p.y;
+ let tint=mix(aqua,fire,hot);
+ let deep=mix(vec3f(.002,.026,.172),vec3f(.23,.001,.038),hot);
+ let blend=.94*smoothstep(.72,1.31,h)+.8*(1.-smoothstep(.19,.62,h));
+ return mix(deep,tint,blend);
+}
+fn exitCavity(start:vec3f,w:vec3f)->f32{
+ var t=.014;
+ for(var i=0;i<20;i++){
+  let dst=-body(start+t*w)-thick;
+  if(dst<.0008){break;}
+  t+=dst;
+ }
+ return t;
+}
+fn through(b:vec3f,w:vec3f,depthAtExit:f32)->vec3f{
+ let wet=step(depthAtExit,0.);
+ let nb=normal(b);
+ let ci=sat(dot(w,nb));
+ let wb=safe(w,-nb,mix(.68,.89,wet));
+ let wo=safe(wb,-normal(b+wb*(thick/max(.44,dot(wb,nb)))),1.49);
+ let reflected=reflect(w,nb);
+ let pigment=dye(b);
+ let tint=mix(aqua,fire,pigment);
+ let rim=1.-smoothstep(.01,.82,ci);
+ var back=colorGlass(b,wo,pigment*smoothstep(-.31,-.02,-depthAtExit))*.80+studio(wo)*.14+studio(reflected)*(.18+.43*rim);
+ let c=dot(b,normalize(vec3f(.44,-.7,.3)))+.15*wo.x;
+ back+=tint*(.08+.46*rim+.12*bell(c,.6,.18)+.05*bell(c,.6,.03));
+ let right=reflected*s.view;
+ let ribbon=right.y-.3*right.x+.36*b.x;
+ let depth=.38+.25*cos(3.77*b.x-2.2*b.y+s.fluid.z*.25);
+ let clear=1.-smoothstep(-.17,.23,depthAtExit);
+ back+=tint*vec3f(.4,.68,.94)*(.47*depth+.45*clear+.72*bell(ribbon,-.25,.25)*rim+.17*bell(ribbon,.63,.033));
+ back+=tint*(.18*bell(ribbon,.67,.085)+.21*bell(ci,.52,.057));
+ return back;
+}
+fn air(base:vec3f,a:vec3f,w:vec3f,len:f32,hot:f32)->vec3f{
+ var near=len;
+ var norm=vec3f(0.);
+ for(var i=0;i<BUBBLE_COUNT;i++){
+  let ball=bodies.gas[i];
+  let b=ball.xyz-a;
+  let t=dot(b,w);
+  let v=b-t*w;
+  let h=sq(ball.w)-dot(v,v);
+  if(h>0.&&t>0.&&t<near){
+   near=t-sqrt(h);
+   norm=normalize(w*near-b);
+  }
+ }
+ if(near>=len){return base;}
+ let n=norm*s.view;
+ let k=abs(dot(norm,w));
+ let dark=bell(k,.57,.17);
+ let hi=pow(sat(dot(n,vec3f(-.44,.58,.684))),26.);
+ let glint=bell(k,.51,.092)*smoothstep(.35,.8,-n.y);
+ let tint=mix(aqua,vec3f(1.,.47,.24),hot);
+ var color=base*(.96-.61*dark)+tint*(.55*bell(k,.22,.21)+.53*bell(k,.82,.22)*max(-n.y,0.));
+ color+=1.36*hi+glint+bell(k,.2,.24)+.28*studio(reflect(w,norm));
+ return mix(base,color,.97-.56*sat(near));
+}
+fn spray(base:vec3f,a:vec3f,w:vec3f,len:f32)->vec3f{
+ var near=len;
+ var norm=vec3f(0.);
+ for(var j=0;j<DROP_COUNT;j++){
+  let drop=bodies.drops[j];
+  if(drop.w<=0.){continue;}
+  let r=(.011+.002*f32(j))*smoothstep(0.,.04,drop.w);
+  let delta=drop.xyz-a;
+  let tau=dot(delta,w);
+  let v=delta-w*tau;
+  let h=r*r-dot(v,v);
+  if(h>0.&&tau>0.&&tau<near){
+   near=tau-sqrt(h);
+   norm=normalize(w*near-delta);
+  }
+ }
+ if(near>=len){return base;}
+ let n=norm*s.view;
+ let gem=mix(aqua,fire,dye(a+near*w));
+ return gem*(.85-.42*n.y)+studio(reflect(w,norm))*.70+.51*sq(1.-abs(n.z))+.61*pow(sat(dot(n,normalize(vec3f(-.4,.53,.73)))),12.);
+}
+// Project light bands with the local water slope. Under the moving surface,
+// adjacent ridges compress and brighten into caustics.
+fn caustics(p:vec3f)->f32{
+ let q=p*s.water;
+ let d=max(0.,s.fluid.x-q.y);
+ let uv=q.xz+d*vec2f(-.26,.15);
+ let gradient=waveNormal(uv)*s.water;
+ let v=uv+gradient.xz*min(.38,d*.5);
+ let t=s.fluid.z;
+ let line=v.x*7.+v.y*3.+1.47*cos(6.*v.y+t)+.48*sin(t*1.6+5.*q.y);
+ let ripple=sin(line)+.43*sin(15.*v.y+3.*v.x-t*.55);
+ return (.24*bell(ripple,0.,.18)+.14*bell(ripple,.16,.46))*smoothstep(.03,.54,d);
+}
+fn filled(a:vec3f,w:vec3f,len:f32,facing:f32)->vec3f{
+ let end=a+len*w;
+ let z=water(a);
+ let b=water(end);
+ var t=through(end,w,b);
+ let enters=z>=0.&&b<0.;
+ let leaves=z<0.&&b>=0.;
+ var liquid=select(0.,len,z<0.);
+ var l=vec3f(0.);
+ var cover=0.;
+ if(enters||leaves){
+  var lo=0.;var hi=len;
+  for(var j=0;j<8;j++){
+   let m=(lo+hi)*.5;
+   if((water(a+w*m)>0.)==enters){lo=m;}else{hi=m;}
+  }
+  let k=(lo+hi)*.5;
+  let p=a+w*k;
+  let n=waveNormal((p*s.water).xz);
+  let reflected=reflect(w,n);
+  let fres=fifth(1.-abs(dot(n,w)));
+  let hot=dye(p);
+  let bright=mix(vec3f(.008,.66,.97),vec3f(.99,.058,.099),hot);
+  liquid=select(k,len-k,enters);
+  if(enters){
+   let ray=safe(w,n,.75);
+   let base=mix(vec3f(0.,.052,.31),vec3f(.24,.001,.04),hot);
+   let r=reflected*s.view;
+   let lum=.47+dot(reflected,normalize(vec3f(-.6,.7,-.83)))*.32+.17*r.x;
+   let left=dot(p,s.view[2]);
+   let ridge=1.-smoothstep(.003,.035,min(k,len-k));
+   let sparkle=pow(sat(dot(r,normalize(vec3f(-.38,.71,-.6)))),38.);
+   l=mix(base,bright,sat(.66*lum+.77*left+.17))*mix(.69,1.1,sat(lum))+
+     studio(reflected)*(.16+.48*fres)+.59*sparkle;
+   l+=bright*(.05+.09*sin(8.*r.x+4.*r.z))+.21*bright*bell(r.y,.36,.12);
+   l+=.54*bell(r.y+.35*r.x,.55,.027)*bright+.42*bell(r.y+.2*r.x,.53,.018)*fres;
+   l+=.18*vec3f(1.,.75,.88)*bell(r.y,.315,.029);
+   l=mix(l,air(l,p,ray,len-k,hot),.43);
+   l+=.47*ridge*vec3f(1.,.94,.97)+bright*.17;
+   cover=.90;
+  }else{
+   l=bright*.8+studio(reflected)*.34;cover=.39;
+  }
+ }
+ let hot=(dye(a)+2.*dye(a+w*liquid*.5)+dye(a+w*liquid))*.25;
+ let shine=mix(vec3f(.012,.87,.96),vec3f(1.,.048,.024),hot);
+ if(liquid>0.&&!enters){
+  let ink=mix(vec3f(.005,.051,.43),vec3f(.24,.001,.05),hot);
+  let absorb=exp(-liquid*mix(vec3f(5.,2.8,1.53),vec3f(2.31,7.5,5.7),hot));
+  let fall=1.-smoothstep(-.75,-.10,a.y);
+  let caustic=bell(a.y,-.57,.14)*(.43+.4*sin(6.*a.x+5.*a.z))+bell(a.y,-.68,.041)*1.1;
+  let glow=sat(.49*fall+.13+.4*sat(1.-liquid)+.23*sin(4.2*a.x-2.23*a.y));
+  let radiance=mix(ink,shine,glow);
+  t=t*absorb+radiance*(1.-absorb)*1.16+mix(aqua,gold,hot)*(.54*caustic+caustics(end));
+  let local=w*s.view;
+  let beam=dot(a,vec3f(1.,-.7,-.3))+.65*local.x;
+  let color=mix(vec3f(.003,.67,1.),vec3f(.82,.011,.077),hot);
+  t+=color*(.18*bell(beam,.28,.25)+.14*bell(beam,-.85,.28));
+  let pool=bell(a.y+.29*a.x*a.x,-.415,.27);
+  let streak=.54*bell(beam,-.71,.085)+.3*bell(beam+.19*a.y,-.85,.032);
+  t+=shine*(.16+.15*sin(beam*12.))*pool+streak*pool;
+  t+=shine*.51*bell(a.y,-.26,.072)*fall;
+  t+=shine*(.4*bell(liquid,.35,.085)+.46*bell(liquid,.17,.052));
+  if(facing>.54){t=mix(t,air(t,a,w,liquid,hot),smoothstep(.54,.87,facing));}
+ }else if(!enters){
+  t+=vec3f(.0,.075,.22)*bell(a.x,-.14,.55);
+ }
+ let line=min(abs(z),abs(b));
+ let edge=1.-smoothstep(.0005,.010,line);
+ let close=1.-smoothstep(.003,.048,line);
+ t+=vec3f(.85,.96,1.)*edge*.90+shine*close*.24;
+ l+=.54*edge+.04*close;
+ let base=mix(t,l,cover);
+ if(z>0.&&s.light.z>0.){return spray(base,a,w,len-liquid);}
+ return base;
+}
+fn optic(p:vec3f,rd:vec3f,n:vec3f)->vec3f{
+ let ci=sat(-dot(rd,n));
+ let rw=reflect(rd,n);
+ let glass=refract(rd,n,.671);
+ let shine=studio(rw);
+ let f=fifth(1.-ci);
+ var dist=.014;
+ for(var k=0;k<14;k++){
+  let v=body(p+dist*glass);
+  let dst=min(-v,v+thick);
+  if(dst<.0004){break;}
+  dist+=dst;
+ }
+ let q=p+glass*dist;
+ let inward=body(q)<-.5*thick;
+ let i=select(-1.,1.,inward)*normal(q);
+ let wet=select(0.,1.-smoothstep(-.032,0.,water(q)),inward);
+ let rel=mix(1.49,1.118,wet);
+ let w=refract(glass,i,rel);
+ let sin2=rel*rel*(1.-sq(dot(i,glass)));
+ let transmit=1.-smoothstep(.942,1.005,sin2);
+ let innerR=reflect(glass,i);
+ let hot=dye(p)*smoothstep(-.31,-.02,-water(p));
+ let ice=mix(aqua,fire,hot*.95);
+ let reflection=studio(innerR);
+ var col=colorGlass(p,innerR,hot)*.42+ice*.09+reflection*.66;
+ let bright=mix(vec3f(.58,.93,1.),vec3f(1.,.76,.66),hot*.91);
+ if(dot(w,w)>.5&&transmit>0.){
+  var bodyColor:vec3f;
+  if(inward){
+   bodyColor=filled(q,w,exitCavity(q,w),-dot(w,i));
+  }else{
+   bodyColor=.64*colorGlass(q,w,dye(q)*smoothstep(-.31,-.02,-water(q)))+studio(w)*.5+ice*.16;
+  }
+  col=mix(col,bodyColor,transmit);
+ }
+ let glassAngle=(1.-sq(dot(i,glass)))*2.22;
+ let lash=bell(glassAngle,.974,.031);
+ let n2=i*s.view;
+ let dark=bell(glassAngle,1.048,.095);
+ let spot=smoothstep(.18,.69,dot(n2,vec3f(-.49,.47,.12)));
+ let rimLight=mix(vec3f(.54,.91,1.),vec3f(1.,.79,.64),hot);
+ let shell=1.-smoothstep(.18,.72,ci);
+ col=mix(col,col*.44+ice*.20,shell);
+ col*=1.-.52*dark;
+ col+=rimLight*(.42*bell(glassAngle,1.12,.025)+.42*spot*bell(glassAngle,.86,.14));
+ col+=ice*.34*bell(glassAngle,.78,.09)+.39*shell*reflection;
+ col+=ice*(.09*(1.-ci)+.41*lash+.22*bell(sin2,1.20,.12));
+ col+=bright*(.45*lash+.57*bell(ci,.21,.061)+.25*bell(ci,.42,.023));
+ col*=1.-.56*bell(ci,.324,.058);
+ col=mix(col,mix(ice,vec3f(.89,.99,1.),.63),f);
+ let gl=pow(sat(dot(rw*s.view,normalize(vec3f(-.8,.7,.25)))),11.);
+ col+=ice*gl*.34;
+ let mask=smoothstep(.70,1.10,glassAngle);
+ let az=n2.x+.58*n2.y;
+ let ribbon=glassAngle+.08*az;
+ col*=1.-.55*mask*(.72+.28*sin(8.*az));
+ // Slight separation of wavelengths near critical incidence.
+ let dispersion=vec3f(.013,0.,-.016);
+ let bands=(vec3f(ribbon-.94)+dispersion)/.024;
+ col+=.82*rimLight*exp(-bands*bands)+.5*ice*bell(ribbon,.86,.036);
+ col+=.44*ice*mask*pow(abs(sin(8.*az+2.*ci)),5.);
+ col+=rimLight*(.42*bell(ci,.112,.024)+.41*bell(glassAngle,1.055,.019));
+ col+=ice*.072;
+ let glancing=bell(ribbon,.732,.095);
+ let longLight=bell(ci,.80,.045)*smoothstep(.04,.48,n2.x)*(1.-smoothstep(-.57,.12,n2.y));
+ col+=.11*glancing*rimLight+.28*longLight*bright;
+ col+=.09*bell(az,.5,.18)*vec3f(.28,.61,.89);
+ return col+shine*(.84+.37*f+.15*s.light.x);
+}
+struct Vertex {
+ @builtin(position) pos:vec4f,
+ @location(0) uv:vec2f,
+}
+@vertex fn triangle(@builtin(vertex_index) i:u32)->Vertex{
+ let xy=vec2f(f32((i<<1u)&2u),f32(i&2u));
+ return Vertex(vec4f(xy*vec2f(2.,-2.)+vec2f(-1.,1.),0.,1.),xy);
+}
+fn clipRay(origin:vec4f,dir:vec4f,span:vec4f)->vec2f{
+ let inv=select(vec4f(-1.),vec4f(1.),dir>=vec4f(0.))/max(abs(dir),vec4f(1.e-7));
+ let center=-origin*inv;
+ let radius=span*abs(inv);
+ let lo=center-radius;
+ let hi=center+radius;
+ return vec2f(max(max(lo.x,lo.y),max(lo.z,lo.w)),min(min(hi.x,hi.y),min(hi.z,hi.w)));
+}
+@fragment fn heart(v:Vertex)->@location(0) vec4f{
+ let uv=v.uv*vec2f(2.,-2.)+vec2f(-1.,1.);
+ if(dot(uv,uv)>1.12){return vec4f(0.);}
+ let ro=s.view[2]*3.95;
+ let rd=s.view*normalize(vec3f(uv*1.17,-3.95));
+ // Clip against conservative slabs of the sampled heart, expanded for
+ // trilinear filtering. Keep the original step sequence on all visible rays.
+ let box=clipRay(vec4f(ro,ro.x+ro.y-.27),vec4f(rd,rd.x+rd.y),vec4f(1.01,.94,.63,1.37));
+ let bevel=clipRay(vec4f(ro.x-ro.y+.27,ro.x+ro.z,ro.x-ro.z,ro.y+ro.z),
+                   vec4f(rd.x-rd.y,rd.x+rd.z,rd.x-rd.z,rd.y+rd.z),vec4f(1.37,1.25,1.25,1.16));
+ let a=max(box.x,bevel.x);
+ let b=min(box.y,bevel.y);
+ if(a>b||b<2.69){return vec4f(0.);}
+ var t=2.69;
+ var dst=0.;
+ for(var j=0;j<34;j++){
+  dst=body(ro+t*rd);
+  if(dst<.00048){break;}
+  t+=dst;
+  if(t>min(5.09,b)){return vec4f(0.);}
+ }
+ let p=ro+t*rd;
+ if(dst>=.00048){dst=body(p);}
+ let fade=1.-smoothstep(.0005,.0035,dst);
+ if(fade==0.){return vec4f(0.);}
+ let radiance=optic(p,rd,normal(p));
+ return vec4f(radiance,1.)*fade;
+}
+@group(0) @binding(7) var hdr:texture_2d<f32>;
+@group(0) @binding(8) var bloom:texture_2d<f32>;
+@fragment fn glare(v:Vertex)->@location(0) vec4f{
+ let d=1./vec2f(textureDimensions(hdr));
+ let avg=(textureSampleLevel(hdr,linear,v.uv+d,0.)+textureSampleLevel(hdr,linear,v.uv-d,0.)+
+          textureSampleLevel(hdr,linear,v.uv+vec2f(d.x,-d.y),0.)+
+          textureSampleLevel(hdr,linear,v.uv-vec2f(d.x,-d.y),0.))*.25;
+ return vec4f(avg.rgb*smoothstep(1.02,1.8,max(avg.r,max(avg.g,avg.b))),1.);
+}
+@fragment fn finish(v:Vertex)->@location(0) vec4f{
+ let d=1./vec2f(textureDimensions(hdr));
+ let a=textureSampleLevel(hdr,linear,v.uv,0.);
+ let l=textureSampleLevel(hdr,linear,v.uv-vec2f(d.x,0.),0.);
+ let r=textureSampleLevel(hdr,linear,v.uv+vec2f(d.x,0.),0.);
+ let u=textureSampleLevel(hdr,linear,v.uv-vec2f(0.,d.y),0.);
+ let b=textureSampleLevel(hdr,linear,v.uv+vec2f(0.,d.y),0.);
+ let smoothPixel=mix(a,(l+r+u+b)*.25,.25+.28*abs(l.a+r.a+u.a+b.a-4.*a.a)*.5);
+ var light=vec3f(0.);
+ for(var j=-1;j<=1;j++){
+  for(var i=-1;i<=1;i++){
+   let shift=vec2f(f32(i),f32(j))*d*5.7;
+   light+=textureSampleLevel(bloom,linear,v.uv+shift,0.).rgb;
+  }
+ }
+ let glow=light*.012;
+ let alpha=smoothPixel.a;
+ let rgb=smoothPixel.rgb/max(.001,alpha);
+ let mid=min(rgb,vec3f(.75));
+ let color=mid+.25*(1.-exp(-4.*max(vec3f(0.),rgb-mid)));
+ let outAlpha=sat(alpha+max(glow.r,max(glow.g,glow.b)));
+ return vec4f(clamp(color*alpha+glow,vec3f(0.),vec3f(outAlpha)),outAlpha);
+}
