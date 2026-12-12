@@ -74,13 +74,27 @@ function setupPalette(changeColors){
  addEventListener('blur',()=>end());
  document.addEventListener('visibilitychange',()=>{if(document.hidden)end()});
  picker.oncontextmenu=e=>e.preventDefault();
+ const toggle=$('#colorsButton');
+ let open=false;
+ function show(value){
+  open=value;
+  toggle.setAttribute('aria-expanded',String(open));
+  panel.inert=!open;
+  if(!open){end();previewEnd=-Infinity}
+ }
+ toggle.onclick=()=>show(!open);
+ addEventListener('keydown',e=>{
+  if(open&&e.key==='Escape'){show(false);toggle.focus({preventScroll:true})}
+ });
  select(0);
+ show(false);
  return {
-  owns:e=>drag===e.pointerId||!!e.target&&panel.contains(e.target),
+  owns:e=>drag===e.pointerId||!!e.target&&(toggle.contains(e.target)||panel.contains(e.target)),
   frame(now,hidden,charge){
    if(dirty)update();
-   if(panel.inert!==hidden)panel.inert=hidden;
-   if(hidden){previewEnd=-Infinity;return 0}
+   if(toggle.inert!==hidden)toggle.inert=hidden;
+   if(panel.inert!==(hidden||!open))panel.inert=hidden||!open;
+   if(hidden||!open){previewEnd=-Infinity;return 0}
    tube.draw(now,drag!==null);
    if(charge>0||!active||previewEnd===-Infinity)return 0;
    if(drag!==null)previewEnd=now+1400;

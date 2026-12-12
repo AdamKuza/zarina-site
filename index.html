@@ -21,15 +21,19 @@ button:focus-visible{outline:2px solid #fff;outline-offset:7px}
 #hint{display:none;max-width:96vw;cursor:pointer;text-align:center;color:#b9e8ff;font-size:clamp(12px,1vw,14px);letter-spacing:min(.24em,.68vw);text-indent:min(.24em,.68vw);text-transform:uppercase;white-space:nowrap;transition:opacity .35s}
 #hint svg{display:block;margin:0 auto 15px;filter:drop-shadow(0 0 7px #3abaff99);animation:breathe 3s ease-in-out infinite}
 @keyframes breathe{50%{opacity:.55;transform:scale(.94)}}
-#sensor,#again{border:1px solid #d5ecff38;border-radius:50%;background:#c9e6ff08;width:44px;height:44px;display:grid;place-items:center;transition:background .3s,border-color .3s,opacity .6s}
-#sensor:hover,#again:hover{border-color:#ffffff75;background:#c9e6ff16}
+#colorsButton,#sensor,#again{border:1px solid #d5ecff38;border-radius:50%;background:#c9e6ff08;width:44px;height:44px;display:grid;place-items:center;transition:background .3s,border-color .3s,opacity .6s}
+#colorsButton:hover,#sensor:hover,#again:hover{border-color:#ffffff75;background:#c9e6ff16}
 h1{width:max-content;padding:.35em .55em;overflow:visible;font:400 min(12vw,9.5vh,106px)/1.4 Vibes,cursive;text-shadow:0 0 12px #ff967b,0 0 36px #ff3418;margin:0;white-space:nowrap;pointer-events:none;opacity:0}
 .show h1{animation:appear 1.65s both}
 @keyframes appear{from{opacity:0;filter:blur(12px);transform:translate(-50%,-25%) scale(.83)}to{opacity:1;filter:none}}
 #again{opacity:0;visibility:hidden;color:#ffd2c9}
 .show #again{opacity:1;visibility:visible;transition-delay:1.6s}
 @media(prefers-reduced-motion:reduce){#hint svg,.show h1{animation:none!important}.show h1{opacity:1}}
-#sensor{position:fixed;z-index:3;top:max(env(safe-area-inset-top),clamp(18px,3vw,36px));left:max(env(safe-area-inset-left),clamp(18px,3vw,40px));color:#c3d4df}
+#colorsButton,#sensor{position:fixed;z-index:3;top:max(env(safe-area-inset-top),clamp(18px,3vw,36px));left:max(env(safe-area-inset-left),clamp(18px,3vw,40px));color:#c3d4df}
+#colorsButton{left:auto;right:max(env(safe-area-inset-right),clamp(18px,3vw,40px))}
+#colorsButton:before{content:"";width:21px;height:21px;border-radius:50%;background:radial-gradient(circle at 32% 22%,#fff,transparent 28%),conic-gradient(#ff527c,#ffdd65,#46ffad,#42ccff,#925eff,#ff527c);box-shadow:inset 0 0 3px #fff,0 0 10px #66dfff55}
+#colorsButton[aria-expanded=true]{border-color:#b6edffad;box-shadow:0 0 15px #65caff44}
+#colorsButton[inert]{opacity:0;pointer-events:none}
 #sensor[hidden]{display:none}
 #sensor[aria-pressed=true]{color:#87e8ff;border-color:#76dbffa6;box-shadow:0 0 18px #25bbff38,inset 0 0 16px #36cfff25}
 #note,#alternative{position:fixed;bottom:max(env(safe-area-inset-bottom),16px);left:50%;transform:translateX(-50%);color:#acbdc8;font-size:12px;line-height:1.55;text-align:center;max-width:94vw;width:max-content}
@@ -105,7 +109,8 @@ h1{width:max-content;padding:.35em .55em;overflow:visible;font:400 min(12vw,9.5v
 </button>
 <div role="status" id="note"></div>
 <a id="alternative" hidden href="https://for-zarina-glass.brouwrt.chatgpt.site/">WebGPU недоступен · Открыть WebGL</a>
-<section id="palette" aria-label="Цвета сердца">
+<button id="colorsButton" aria-label="Палитра" title="Палитра" aria-controls="palette" aria-expanded="false"></button>
+<section id="palette" inert aria-label="Цвета сердца">
  <div id="choices">
   <button id="calm" aria-pressed="true">
    <svg width="23" height="22" viewBox="0 0 32 30" aria-hidden="true">
