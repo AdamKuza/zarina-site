@@ -74,14 +74,15 @@ async function setup3D(){
   layout:'auto',vertex:{module,entryPoint:'triangle'},fragment:{module,entryPoint,targets:[{format:target}]}
  });
  const hdr='rgba16float';
- const [field,waves,particles,glass,bright,resolve]=await Promise.all([
-  volume.then(encoded=>loadVolume(device,encoded)),compute('propagate'),compute('advect'),render('heart',hdr),render('glare',hdr),render('finish',format)
+ const [field,waves,particles,ink,glass,bright,resolve]=await Promise.all([
+  volume.then(encoded=>loadVolume(device,encoded)),compute('propagate'),compute('advect'),compute('spread'),
+  render('heart',hdr),render('glare',hdr),render('finish',format)
  ]);
  if(useFrames)return;
  ctx.configure({device,format,alphaMode:'premultiplied'});
  const sampler=device.createSampler({minFilter:'linear',magFilter:'linear'});
  const buffer=(size,usage)=>device.createBuffer({size,usage});
- const data=new Float32Array(40);
+ const data=new Float32Array(44);
  const uniforms=buffer(data.byteLength,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST);
  const balls=buffer((model.bubbles+model.drops)*16,GPUBufferUsage.STORAGE|GPUBufferUsage.UNIFORM);
  function bind(pipeline,resources){
@@ -91,11 +92,16 @@ async function setup3D(){
  const grid=[128,128];
  const fields=[0,1].map(()=>device.createTexture({size:grid,format:hdr,
   usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.STORAGE_BINDING}).createView());
+ // The glass is shallow. Keep the fine grid in the plane of the curls.
+ const inkSize=[208,208,8];
+ const dye=[0,1].map(()=>device.createTexture({dimension:'3d',size:inkSize,format:'rgba8unorm',
+  usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.STORAGE_BINDING}).createView());
  const scene={0:{buffer:uniforms},1:field,2:sampler};
+ const mixing=dye.map((tex,i)=>bind(ink,{0:scene[0],2:sampler,9:tex,10:dye[i^1]}));
  const passes=fields.map((tex,i)=>({
   simulate:bind(waves,{...scene,3:tex,4:fields[i^1]}),
   bubbles:bind(particles,{...scene,3:tex,5:{buffer:balls}}),
-  render:bind(glass,{...scene,3:tex,6:{buffer:balls}})
+  render:dye.map(d=>bind(glass,{...scene,3:tex,6:{buffer:balls},9:d}))
  }));
  const cues=data.subarray(24);
  let size=0,sceneTex,bloomTex,sceneView,bloomView,glareGroup,finalGroup;
@@ -112,6 +118,7 @@ async function setup3D(){
  const minSize=256,maxSize=832;
  let cap=544,slow=0,stable=0,previous=-1,side=0,pending=0,kickPower=0;
  let sprayTime=0,inFlight=0,skipped=0,lastSensor=false;
+ let inkSide=0,hasInk=false;
  const step=1/120;
  const complete=()=>{inFlight--};
  function draw(encoder,pipeline,group,view){
@@ -156,6 +163,14 @@ async function setup3D(){
    else if(cues[5]>Math.fround(.34))sprayTime=.53;
    else sprayTime=max(0,sprayTime-cues[3]);
    cues[14]=sprayTime;
+   // A full vessel can drain again. Freeze the last field until then so
+   // releasing the heart reveals the same swirls. Clear on the next fill.
+   if(reset||f===0)hasInk=false;
+   const mixInk=!reduce&&f>0&&f<1&&(hasInk||hold!==null);
+   cues[16]=min(dt,.065);
+   cues[17]=hasInk?0:1;
+   cues[18]=hold!==null?1:0;
+   cues[19]=mixInk?1:0;
    device.queue.writeBuffer(uniforms,0,data);
    const encoder=device.createCommandEncoder();
    const compute=encoder.beginComputePass();
@@ -173,8 +188,13 @@ async function setup3D(){
    }
    compute.setPipeline(particles);compute.setBindGroup(0,passes[side].bubbles);
    compute.dispatchWorkgroups(Math.ceil((model.bubbles+model.drops)/64));
+   if(mixInk){
+    compute.setPipeline(ink);compute.setBindGroup(0,mixing[inkSide]);
+    compute.dispatchWorkgroups(inkSize[0]/8,inkSize[1]/8,inkSize[2]);
+    inkSide^=1;hasInk=true;
+   }
    compute.end();
-   draw(encoder,glass,passes[side].render,sceneView);
+   draw(encoder,glass,passes[side].render[inkSide],sceneView);
    draw(encoder,bright,glareGroup,bloomView);
    draw(encoder,resolve,finalGroup,ctx.getCurrentTexture().createView());
    device.queue.submit([encoder.finish()]);

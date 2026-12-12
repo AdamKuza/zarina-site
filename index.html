@@ -459,21 +459,32 @@ function paintFrames(f,t){
   if(!sheets.hold.complete||!sheets.hold.naturalWidth)return;
   key='hold';image=sheets.hold;
  }
- const {cols,count,fps}=atlas[key];
- const frameNo=key==='hold'?f*(count-1):reduce?0:(t*fps)%count;
- const idx=floor(frameNo), frac=frameNo-idx;
+ function frameAt(name){
+  const {count,fps}=atlas[name];
+  return name==='hold'?f*(count-1):reduce?0:(t*fps)%count;
+ }
+ const frameNo=frameAt(key);
  if(key===prevSheet&&frameNo===prevIndex)return;
  prevSheet=key;prevIndex=frameNo;
- const side=image.naturalWidth/cols;
  sprite??=strip.getContext('2d');
  sprite.clearRect(0,0,strip.width,strip.height);
- function layer(i,weight){
-  sprite.globalAlpha=weight;
-  sprite.drawImage(image,(i%cols)*side,floor(i/cols)*side,side,side,0,0,strip.width,strip.height);
+ function drawSheet(name,frame,weight){
+  const {cols,count}=atlas[name],sheet=sheets[name],side=sheet.naturalWidth/cols;
+  const idx=floor(frame),frac=frame-idx;
+  function layer(i,alpha){
+   sprite.globalAlpha=weight*alpha;
+   sprite.drawImage(sheet,(i%cols)*side,floor(i/cols)*side,side,side,0,0,strip.width,strip.height);
+  }
+  layer(idx,1-frac);
+  if(frac>.001)layer((idx+1)%count,frac);
  }
  sprite.globalCompositeOperation='lighter';
- layer(idx,1-frac);
- if(frac>.001)layer((idx+1)%count,frac);
+ // Blend the ends of the simulation into the independently looping poses.
+ const loop=f<.5?'blue':'ruby';
+ const blend=key==='hold'&&sheets[loop]?.complete&&sheets[loop].naturalWidth
+  ?1-smooth(min(f,1-f)/.052):0;
+ if(blend<1)drawSheet(key,frameNo,1-blend);
+ if(blend>0)drawSheet(loop,frameAt(loop),blend);
  sprite.globalAlpha=1;
  sprite.globalCompositeOperation='source-over';
  if(strip.hidden){poster.hidden=true;volumeCanvas.hidden=true;strip.hidden=false}
