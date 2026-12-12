@@ -82,7 +82,11 @@ async function setup3D(){
  ctx.configure({device,format,alphaMode:'premultiplied'});
  const sampler=device.createSampler({minFilter:'linear',magFilter:'linear'});
  const buffer=(size,usage)=>device.createBuffer({size,usage});
- const data=new Float32Array(48);
+ // Six vec4 cues follow the two 3x3 matrices. WGSL aligns each
+ // successive vec3 pigment coefficient to a new 16-byte boundary.
+ const paintOffset=48;
+ const data=new Float32Array(paintOffset+4*material.length);
+ let lastMaterial;
  const uniforms=buffer(data.byteLength,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST);
  const balls=buffer((model.bubbles+model.drops*2+model.drops/4)*16,GPUBufferUsage.STORAGE|GPUBufferUsage.UNIFORM);
  function bind(pipeline,resources){
@@ -103,7 +107,7 @@ async function setup3D(){
   bubbles:bind(particles,{...scene,3:tex,5:{buffer:balls}}),
   render:dye.map(d=>bind(glass,{...scene,3:tex,6:{buffer:balls},9:d}))
  }));
- const cues=data.subarray(24);
+ const cues=data.subarray(24,paintOffset);
  let size=0,sceneTex,bloomTex,sceneView,bloomView,glareGroup,finalGroup;
  function resizeTargets(n){
   size=n;volumeCanvas.width=volumeCanvas.height=n;
@@ -144,7 +148,11 @@ async function setup3D(){
    }
    const wanted=4*Math.round(min(cap,max(minSize,S*min(devicePixelRatio*1.35,2.95)*1.15))/4);
    const sensor=gravity.pitch!==null;
-   if(reduce&&size===wanted&&previous===f&&!sensor&&!lastSensor&&f===0)return;
+   const repaint=lastMaterial!==material;
+   if(repaint){
+    material.forEach((value,i)=>data.set(value,paintOffset+i*4));
+    lastMaterial=material;
+   }else if(reduce&&size===wanted&&previous===f&&!sensor&&!lastSensor&&f===0)return;
    lastSensor=sensor;
    previous=f;
    if(size!==wanted)resizeTargets(wanted);
@@ -172,7 +180,7 @@ async function setup3D(){
    cues[21]=hasInk?0:1;
    cues[22]=hold!==null?1:0;
    cues[23]=mixInk?1:0;
-   device.queue.writeBuffer(uniforms,0,data);
+   device.queue.writeBuffer(uniforms,0,data,0,repaint?data.length:paintOffset);
    const encoder=device.createCommandEncoder();
    const compute=encoder.beginComputePass();
    pending+=dt;

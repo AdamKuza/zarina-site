@@ -7,24 +7,25 @@ const path = require('node:path');
 const vm = require('node:vm');
 const dist = path.resolve(__dirname, '../dist');
 const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
-const support=['inertia.js','gpu.js'].map(name=>fs.readFileSync(path.join(dist,name),'utf8')).join('\n');
+const support=['pigment.js','tube.js','palette.js','inertia.js','gpu.js'].map(name=>fs.readFileSync(path.join(dist,name),'utf8')).join('\n');
 const script = new vm.Script(support+'\n'+html.split('<script>')[1].split('</script>')[0] + `
- globalThis.scene = {get state(){return {charge,hold,finalTime,useFrames,render3D}},
+ globalThis.scene = {get state(){return {charge,hold,finalTime,useFrames,render3D,prevSheet,dragX,dragZ,colors,material}},
+                     pigment,makeCurrent,frameColors,tintFrame,
                      timing,heart,hint,again,title,strip,volumeCanvas,gravity,liquid,vertical,loadVolume,halfDistance,model,
                      setup3D,prepareFire,refreshFire,get noise(){return noiseMap},get fire(){return pixels.data},
                      sensor:$("#sensor")};`);
 
-function setup({ios=false, sensor=false, reduce=false, vibration=true, activated=true}={}){
+function setup({ios=false, sensor=false, reduce=false, vibration=true, activated=true,localStorage}={}){
  let now=0,id=0;
  const callbacks=new Map(), pads=[], signals=[],sheets=[];
  const noop=()=>{};
- const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},
+ const ctx=new Proxy({putImageData(image){this.image=image},getImageData(){return this.createImageData(1,1)},createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},
   {get:(target,k)=>target[k]??(()=>ctx)});
  function element(kind){
   const events=new Map();
   return {
-   style:{},hidden:true,disabled:false,textContent:'',lastChild:{textContent:'Удерживай сердце'},
-   classList:{add:noop,remove:noop},setAttribute:noop,setPointerCapture:noop,focus:noop,
+   style:{setProperty:noop},contains:()=>false,hidden:true,disabled:false,textContent:'',lastChild:{textContent:'Удерживай сердце'},
+   classList:{add:noop,remove:noop},setAttribute(k,v){this[k]=v},setPointerCapture:noop,focus:noop,
    getContext:()=>ctx,
    getBoundingClientRect:()=>({left:56,top:200,width:280,height:235}),
    ...(ios&&kind==='input'?{switch:false,checked:false}:{}),
@@ -40,7 +41,7 @@ function setup({ios=false, sensor=false, reduce=false, vibration=true, activated
  const navigator={maxTouchPoints:5,userActivation:{hasBeenActive:activated}};
  if(vibration&&!ios)navigator.vibrate=p=>{signals.push(Array.isArray(p)?Array.from(p):p);return true};
  const env=Object.assign(element(),{
-  GPUTextureUsage:{TEXTURE_BINDING:1,COPY_DST:2},document,navigator,console,performance:{now:()=>now},innerWidth:390,innerHeight:844,devicePixelRatio:3,
+  GPUTextureUsage:{TEXTURE_BINDING:1,COPY_DST:2},localStorage,document,navigator,console,performance:{now:()=>now},innerWidth:390,innerHeight:844,devicePixelRatio:3,
   requestAnimationFrame(fn){callbacks.set(++id,fn);return id},cancelAnimationFrame:k=>callbacks.delete(k),
   matchMedia:()=>({matches:reduce}),setTimeout,clearTimeout,Path2D:class{moveTo(){}lineTo(){}},
   Image:class{set src(key){sheets.push(key);this.naturalWidth=3104;this.complete=true}},
@@ -54,7 +55,7 @@ function setup({ios=false, sensor=false, reduce=false, vibration=true, activated
  script.runInNewContext(vm.createContext(env));
  const scene=env.scene;
  const pointer={pointerId:1,isPrimary:true,button:0,target:scene.heart};
- return {scene,env,document,navigator,pads,signals,sheets,callbacks,
+ return {scene,env,document,navigator,pads,signals,sheets,callbacks,ctx,
 
   down(){scene.heart.onpointerdown(pointer)},
   up(){scene.heart.onpointerup(pointer);env.dispatch('pointerup',pointer)},
@@ -141,7 +142,7 @@ test('denied orientation permission keeps touch charging available',async()=>{
 test('ink advances only during mixing, survives a full hold, and clears on restart',async()=>{
  const b=setup({sensor:'granted'}),{scene,env}=b;
  const noop=()=>{},pipeline=()=>({getBindGroupLayout:noop});
- let config,drawn;
+ let config,drawn,uniforms,count;
  const swaps=[];
  const pass={
   setPipeline:noop,dispatchWorkgroups:noop,end:noop,draw:noop,
@@ -158,7 +159,10 @@ test('ink advances only during mixing, survives a full hold, and clears on resta
   createBindGroup:({entries})=>Object.fromEntries(entries.map(e=>[e.binding,e.resource])),
   createCommandEncoder:()=>({beginComputePass:()=>pass,beginRenderPass:()=>pass,finish:noop}),
   queue:{writeTexture:noop,submit:noop,onSubmittedWorkDone:async()=>{},
-   writeBuffer(_,offset,data){config=Array.from(data.slice(-3))}}
+   writeBuffer(_,offset,data,start,length){
+    config=Array.from(data.slice(45,48));
+    uniforms=data.slice();count=length;
+   }}
  };
  env.GPUBufferUsage={UNIFORM:1,STORAGE:2,COPY_DST:4};
  env.navigator.gpu={requestAdapter:async()=>({requestDevice:async()=>device}),getPreferredCanvasFormat:()=>'rgba8unorm'};
@@ -168,6 +172,14 @@ test('ink advances only during mixing, survives a full hold, and clears on resta
   assert.equal(scene.state.useFrames,false);
  }
  await step(16);assert.equal(swaps.length,0);
+ assert.equal(count,180);
+ const idle=uniforms;
+ await step(16);assert.equal(count,48);
+ const hue=b.document.querySelector('#hue');
+ hue.value='141';hue.oninput();await step(16);
+ assert.equal(count,180);assert.equal(swaps.length,0);
+ assert.notDeepEqual(uniforms.slice(48,104),idle.slice(48,104));
+ assert.deepEqual(uniforms.slice(104),idle.slice(104));
  b.down();await step(50);assert.deepEqual(config,[1,1,1]);
  assert.notEqual(swaps[0][0],swaps[0][1]);assert.equal(drawn,swaps[0][1]);
  await step(60);assert.deepEqual(config,[0,1,1]);
@@ -281,4 +293,94 @@ test('raw accelerometer ignores constant gravity but picks up an abrupt change',
   assert.equal(Math.abs(gravity.force[0])>.5,x!==0);
  }
  await sensor.onclick();
+});
+test('two colors persist separately and reset as a pair',()=>{
+ const localStorage={getItem(){return this.saved},setItem(_,value){this.saved=value}};
+ const b=setup({localStorage}),q=b.document.querySelector;
+ const picker=q('#hue');
+ const hues=b=>Array.from(b.scene.state.colors,p=>p.hue);
+ assert.deepEqual(hues(b),[195,0]);
+ picker.value='142';picker.oninput();picker.onchange();b.tick();
+ assert.deepEqual(hues(b),[142,0]);
+ q('#charged').onclick();
+ assert.equal(picker.value,'0');assert.equal(q('#charged')['aria-pressed'],'true');
+ picker.value='277';picker.oninput();picker.onchange();b.tick();
+ assert.match(picker['aria-valuetext'],/277°/);
+ q('#calm').onclick();assert.equal(picker.value,'142');
+ assert.deepEqual(hues(b),[142,277]);
+ const next=setup({localStorage});
+ assert.deepEqual(hues(next),[142,277]);
+ next.document.querySelector('#defaults').onclick();
+ assert.deepEqual(hues(next),[195,0]);
+ assert.deepEqual(hues(setup({localStorage})),[195,0]);
+ for(const saved of ['[-1,100]','["142",0]','[120,361]','[0]','bad']){
+  localStorage.saved=saved;
+  assert.deepEqual(hues(setup({localStorage})),[195,0]);
+ }
+});
+test('editing held color can preview a full heart without starting a hold or shaking the water',()=>{
+ const b=setup({localStorage:{getItem(){throw Error()},setItem(){throw Error()}}});
+ const s=b.scene,q=b.document.querySelector,picker=q('#hue'),panel=q('#palette');
+ b.tick();q('#charged').onclick();
+ const e={pointerId:6,isPrimary:true,button:0,target:picker};
+ picker.onpointerdown(e);
+ b.env.dispatch('pointermove',{...e,clientX:1,clientY:2});
+ b.env.dispatch('pointermove',{...e,clientX:355,clientY:781});
+ for(const value of ['24','74','238','60']){picker.value=value;picker.oninput()}
+ b.tick(5600);
+ assert.equal(s.state.colors[1].hue,60);
+ assert.deepEqual([s.state.dragX,s.state.dragZ],[0,0]);
+ assert.equal(s.state.prevSheet,'ruby');
+ assert.equal(s.state.charge,0);assert.equal(s.state.hold,null);
+ assert.equal(s.title.textContent,'');assert.equal(b.signals.length,0);
+ b.env.dispatch('pointerup',e);b.tick(2200);
+ assert.equal(s.state.prevSheet,'blue');
+ q('#charged').onclick();b.tick(500);b.down();b.tick(100);
+ assert.equal(panel.inert,true);assert.equal(s.state.charge,.1);
+ assert.equal(s.state.prevSheet,'hold');
+ b.tick(4900);b.tick(650);assert.equal(s.title.textContent,"Zarina, je t'aime");
+ assert.equal(panel.inert,true);
+ s.again.onclick();b.tick();
+ assert.equal(panel.inert,false);assert.equal(s.state.colors[1].hue,60);
+});
+test('tube dye spreads locally, survives a second change and settles to the last selection',()=>{
+ const {scene,ctx}=setup();
+ const flow=scene.makeCurrent(100,24);
+ const select=hue=>flow.color(scene.pigment(hue),7);
+ const sample=(x,y)=>Array.from(ctx.image.data.slice((y*100+x)*4,(y*100+x)*4+3));
+ select(195);flow.draw(0,.016);assert.equal(flow.moving,false);
+ select(0);
+ for(let i=1;i<10;i++)flow.draw(i*.025,.025);
+ const left=sample(6,16),right=sample(94,16);
+ assert(left[0]>left[2]&&right[0]<right[2]);
+ select(127);flow.draw(.25,.025);assert(flow.moving);
+ assert(sample(94,16)[2]>90);
+ for(let i=11;i<80;i++)flow.draw(i*.025,.025);
+ assert(!flow.moving);
+ for(let x=0;x<100;x+=3){
+  const [r,g,b]=sample(x,15);assert(g>r&&g>b);
+ }
+ const reduced=setup({reduce:true}).scene.makeCurrent(20,8);
+ reduced.color(scene.pigment(0),0);reduced.color(scene.pigment(240),15);
+ assert.equal(reduced.moving,false);
+});
+test('paint parameters stay finite around the hue wheel and follow the shader layout',()=>{
+ const {pigment}=setup().scene;
+ const wgsl=fs.readFileSync(path.join(dist,'heart.wgsl'),'utf8');
+ const fields=Array.from(wgsl.split('struct Pigment {')[1].split('}')[0].matchAll(/(\w+): vec3f/g),m=>m[1]);
+ assert.deepEqual(Object.keys(pigment(0).glass),fields);
+ for(let h=0;h<=360;h++){
+  const p=pigment(h);
+  for(const rgb of [...Object.values(p.glass),...p.ink]){
+   assert.equal(rgb.length,3);assert(rgb.every(n=>Number.isFinite(n)&&n>=0));
+  }
+ }
+ assert.deepEqual(pigment(0).glass,pigment(360).glass);
+});
+test('pre-rendered fallback recolors both sources but keeps white highlights and alpha',()=>{
+ const {pigment,frameColors,tintFrame}=setup().scene;
+ assert.equal(frameColors(pigment(195),pigment(0)),null);
+ const pixels=new Uint8ClampedArray([255,0,0,244,0,255,255,255,221,221,221,200,40,20,90,0]);
+ tintFrame(pixels,frameColors(pigment(135),pigment(240)));
+ assert.deepEqual([...pixels],[0,0,255,244,0,255,0,255,221,221,221,200,40,20,90,0]);
 });
