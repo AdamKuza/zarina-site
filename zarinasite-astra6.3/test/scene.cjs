@@ -11,7 +11,7 @@ const support=['inertia.js','gpu.js'].map(name=>fs.readFileSync(path.join(dist,n
 const script = new vm.Script(support+'\n'+html.split('<script>')[1].split('</script>')[0] + `
  globalThis.scene = {get state(){return {charge,hold,finalTime,useFrames,render3D}},
                      timing,heart,hint,again,title,strip,volumeCanvas,gravity,liquid,vertical,loadVolume,halfDistance,model,
-                     prepareFire,refreshFire,get noise(){return noiseMap},get fire(){return pixels.data},
+                     setup3D,prepareFire,refreshFire,get noise(){return noiseMap},get fire(){return pixels.data},
                      sensor:$("#sensor")};`);
 
 function setup({ios=false, sensor=false, reduce=false, vibration=true, activated=true}={}){
@@ -137,6 +137,46 @@ test('denied orientation permission keeps touch charging available',async()=>{
  b.env.dispatch('deviceorientation',{beta:25,gamma:45});
  assert.equal(b.scene.gravity.pitch,null);
  b.down();b.tick(200);assert(b.scene.state.charge>0);
+});
+test('ink advances only during mixing, survives a full hold, and clears on restart',async()=>{
+ const b=setup({sensor:'granted'}),{scene,env}=b;
+ const noop=()=>{},pipeline=()=>({getBindGroupLayout:noop});
+ let config,drawn;
+ const swaps=[];
+ const pass={
+  setPipeline:noop,dispatchWorkgroups:noop,end:noop,draw:noop,
+  setBindGroup(_,group){
+   if(group[10])swaps.push([group[9],group[10]]);
+   else if(group[9])drawn=group[9];
+  }
+ };
+ const device={
+  lost:new Promise(()=>{}),addEventListener:noop,createShaderModule:noop,
+  createComputePipelineAsync:pipeline,createRenderPipelineAsync:pipeline,
+  createTexture:()=>({createView:()=>({}),destroy:noop}),
+  createSampler:noop,createBuffer:noop,
+  createBindGroup:({entries})=>Object.fromEntries(entries.map(e=>[e.binding,e.resource])),
+  createCommandEncoder:()=>({beginComputePass:()=>pass,beginRenderPass:()=>pass,finish:noop}),
+  queue:{writeTexture:noop,submit:noop,onSubmittedWorkDone:async()=>{},
+   writeBuffer(_,offset,data){config=Array.from(data.slice(-3))}}
+ };
+ env.GPUBufferUsage={UNIFORM:1,STORAGE:2,COPY_DST:4};
+ env.navigator.gpu={requestAdapter:async()=>({requestDevice:async()=>device}),getPreferredCanvasFormat:()=>'rgba8unorm'};
+ await scene.setup3D();
+ async function step(ms){
+  b.tick(ms);await Promise.resolve();
+  assert.equal(scene.state.useFrames,false);
+ }
+ await step(16);assert.equal(swaps.length,0);
+ b.down();await step(50);assert.deepEqual(config,[1,1,1]);
+ assert.notEqual(swaps[0][0],swaps[0][1]);assert.equal(drawn,swaps[0][1]);
+ await step(60);assert.deepEqual(config,[0,1,1]);
+ assert.equal(swaps[1][0],swaps[0][1]);assert.equal(drawn,swaps[0][0]);
+ await step(3500);assert.equal(swaps.length,2);
+ b.up();await step(200);assert.deepEqual(config,[0,0,1]);
+ assert.equal(swaps[2][0],swaps[1][1]);
+ await step(2500);assert.equal(swaps.length,3);
+ b.down();await step(50);assert.deepEqual(config,[1,1,1]);
 });
 test('binary16 lookup preserves every distance in the clamped field',()=>{
  const {model,halfDistance}=setup().scene;

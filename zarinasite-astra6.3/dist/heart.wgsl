@@ -7,6 +7,7 @@ struct Scene {
  motion: vec4f, // free surface amplitude, impulse, angular velocity
  source: vec4f, // touch, fill rate, reset
  light: vec4f, // pulse, fire, remaining spray lifetime
+ ink: vec4f, // advection step, clear, injecting, simulation active
 }
 struct Bodies {
  gas: array<vec4f,BUBBLE_COUNT>,
@@ -166,17 +167,125 @@ fn studio(v:vec3f)->vec3f{
  return vec3f(1.,.999,1.)*(key*1.35+soft*.21+side*.79+lower*.26+strip*1.1+top*.94)+
     vec3f(.41,.69,.79)*(.33*sat(d.y)+.11*sat(-d.x))+gold*hotSpot*.57;
 }
-// The ruby front follows gravity and curls through the blue pool.
-fn dye(p:vec3f)->f32{
- let q=p*s.water;
+// Transport a suspended pigment in gravity coordinates. Red stores opacity,
+// green tracks successive pulses of brighter dye inside the darker cloud.
+@group(0) @binding(9) var inkMap:texture_3d<f32>;
+@group(0) @binding(10) var nextInk:texture_storage_3d<rgba8unorm,write>;
+const tank=vec3f(2.08,2.08,1.6);
+fn inkAt(q:vec3f)->vec2f{
+ return textureSampleLevel(inkMap,linear,q/tank+.5,0.).rg;
+}
+// A moving vortex ring. The jet runs through the centre, fans out over
+// the cap, then curls back underneath it. Flatten it along the shallow axis.
+fn plume(p:vec3f,age:f32,radius:f32,travel:f32)->vec4f{
+ if(age<-.025||age>=1.45){return vec4f(0.);}
+ let a=sat(age);
+ let r=radius*(.54+.46*a);
+ let off=(p.y-travel*a)/r;
+ let u=p.xz/r*vec2f(1.,.53);
+ let rr=dot(u,u);
+ if(rr>22.){return vec4f(0.);}
+ let ring=exp(-.5*(rr+off*off));
+ let jet=exp(-2.6*rr)*smoothstep(-.12,0.,p.y)*(1.-smoothstep(-1.6,.1,off));
+ let radial=ring*off*u*vec2f(1.15,.18);
+ let axial=(1.-1.14*rr)*ring+.53*jet;
+ let source=exp(-9.5*rr-sq(p.y/.048))*(1.-smoothstep(.74,1.1,age));
+ let strength=smoothstep(-.025,.06,age)*(1.-smoothstep(.72,1.45,age));
+ return vec4f(radial.x,axial,radial.y,source)*strength;
+}
+@compute @workgroup_size(8,8,1)
+fn spread(@builtin(global_invocation_id) id:vec3u){
+ let i=vec3i(id);
+ let q=((vec3f(id)+.5)/vec3f(textureDimensions(inkMap))-.5)*tank;
+ let f=s.fluid.y;
  let t=s.fluid.z;
- // The swirl displaces by at most .101 and the transition extends .14.
- let front=s.fluid.y*3.98-1.24;
- if(front<q.y-.242){return 0.;}
- if(front>q.y+.242){return 1.;}
- let swirl=sin(9.*q.x-3.*t+2.*sin(4.*q.z+2.2*t))*.062+.039*cos(13.*q.z+7.*q.x+t*4.);
- let h=q.y+swirl;
- return smoothstep(h-.14,h+.14,front);
+ let dt=s.ink.x;
+ if(q.y>s.fluid.x+.18||dot(q,q)>1.10){
+  textureStore(nextInk,i,vec4f(0.));return;
+ }
+ // Two rising pulses and two staggered drops below the meniscus.
+ let a=q-vec3f(-.061+.041*sin(t*3.2+q.y*4.),-.556,.086);
+ let b=q-vec3f(.34+.058*sin(t*4.+q.y*7.),s.fluid.x-.055,.15);
+ let c=q-vec3f(-.31+.076*cos(t*3.+q.y*5.),s.fluid.x-.07,-.04);
+ let up=plume(a,f*3.1,.19,.63);
+ let downR=plume(b*vec3f(1.,-1.,1.),(f-.066)*3.45,.145,.49);
+ let downL=plume(c*vec3f(1.,-1.,1.),(f-.147)*3.25,.16,.51);
+ let second=plume(q-vec3f(.15+.04*cos(t*4.),-.44,-.06),(f-.356)*2.6,.194,.84);
+ let jets=2.1*(up+second)+vec4f(2.14,-2.14,2.14,2.14)*(downR+downL);
+ // Each component of this small-scale stirring field is independent of
+ // its own coordinate, so it can fold the dye without compressing it.
+ let turn=sin(q.yzx*12.+q.zxy*5.+vec3f(-2.,1.4,.91)*t);
+ let curl=sin(q.zxy*26.-q.yzx*19.+vec3f(1.,-2.,1.7)*t);
+ let detail=sin(q.yzx*56.+q.zxy*37.+vec3f(2.6,1.3,-1.8)*t);
+ let fine=sin(q.zxy*59.-q.yzx*96.+vec3f(2.7,-2.8,1.7)*t);
+ let slosh=clamp(s.motion.zw,vec2f(-2.),vec2f(2.))*vec2f(.085,.044);
+ let fan=smoothstep(.35,.76,f)*q.x*.54;
+ let drift=vec3f(slosh.x+fan,.12,slosh.y);
+ // Roll the wake of each plume into counter-rotating eddies.
+ let cell=vec2f(17.,21.)*q.xy+vec2f(t*1.1,-t*2.7)+q.z*3.;
+ let rolls=vec2f(sin(cell.x)*cos(cell.y),-cos(cell.x)*sin(cell.y));
+ let velocity=vec3f(rolls*.39,0.)+jets.xyz+(turn*.193+curl*.23+detail*.14+fine*.087)*vec3f(1.,1.,.37)+drift;
+ // Backtrace through last frame's dye, retaining the trails between beats.
+ var ink=vec2f(0.);
+ if(s.ink.y<.5){ink=inkAt(q-velocity*dt)*(1.-dt*mix(1.55,.30,s.ink.z));}
+ let pulse=.5+.5*sin(t*18.+q.x*12.+q.y*8.);
+ let add=(1.-exp(-dt*jets.w*19.))*s.ink.z;
+ ink=mix(ink,vec2f(1.,pulse),add);
+ textureStore(nextInk,i,vec4f(ink,0.,0.));
+}
+fn dissolved()->f32{
+ if(s.ink.w<.5){return smoothstep(0.,1.,s.fluid.y);}
+ return smoothstep(.44,.95,s.fluid.y);
+}
+fn dye(p:vec3f)->f32{
+ let base=dissolved();
+ if(s.ink.w<.5){return base;}
+ let ink=inkAt(p*s.water).x;
+ return mix(base,1.,smoothstep(0.,.07,s.fluid.y)*(1.-exp(-ink*6.)));
+}
+// Composite in ray order so a dense fold can hide a wisp behind it.
+fn cloud(base:vec3f,p:vec3f,ray:vec3f,len:f32)->vec3f{
+ if(s.ink.w<.5){return base;}
+ let origin=p*s.water;
+ // Sub-cell filaments curl around one another at the edge of a plume.
+ let direction=ray*s.water;
+ let mid=origin+.5*len*direction;
+ let t=s.fluid.z;
+ // On a flat phone the camera looks down the jets. Shift fine detail
+ // into the visible XZ plane and filter the longer path across the grid.
+ let overhead=smoothstep(.57,.94,abs(dot(s.view[2],s.water[1])));
+ let stream=mid.xy+mid.z*vec2f(.21,.09+overhead);
+ let a=stream+.038*sin(stream.yx*21.+vec2f(-1.6,1.3)*t);
+ let b=stream+.022*sin(a.yx*34.+a*13.+vec2f(-.87,1.76)*t);
+ let c=b+.009*sin(b.yx*69.-b*27.+vec2f(1.9,-2.14)*t);
+ let twist=.018*sin(b.yx*25.+b*8.+vec2f(-1.,-1.6)*t)+.008*sin(c*53.-c.yx*26.+t)+.0035*cos(c.yx*113.+c*45.-t*2.35);
+ let start=origin+vec3f(twist,overhead*twist.y*2.);
+ const samples=9;
+ let stride=len/f32(samples);
+ let stepQ=direction*stride;
+ var total=vec3f(0.);
+ var trans=1.;
+ let amount=smoothstep(0.,.046,s.fluid.y);
+ for(var i=0;i<samples;i++){
+  let q=start+stepQ*(f32(i)+.5);
+  var sample=inkAt(q);
+  if(overhead>0.){
+   let offset=stepQ*(overhead/3.);
+   sample=(sample+inkAt(q-offset)+inkAt(q+offset))/3.;
+  }
+  let d=sample.x;
+  let alpha=1.-exp(-stride*22.*d);
+  let heat=sample.y/(d+.008);
+  let glow=smoothstep(.25,.78,heat);
+  let soft=1.-smoothstep(.0,.047,d);
+  let ruby=mix(vec3f(.36,.001,.036),vec3f(1.38,.025,.061),glow);
+  let scarlet=mix(ruby,vec3f(1.48,.10,.21),soft*.72);
+  let thread=.73*bell(heat,.36,.069)+.73*bell(d,.095,.019);
+  total+=trans*alpha*(scarlet+thread*vec3f(1.16,.294,.237));
+  trans*=1.-alpha;
+ }
+ let rim=trans*trans*(1.-trans);
+ return mix(base,base*trans*sqrt(trans)+total+vec3f(1.47,.15,.49)*rim,amount*(1.-smoothstep(.72,1.,s.fluid.y)));
 }
 fn colorGlass(p:vec3f,d:vec3f,hot:f32)->vec3f{
  let v=d*s.view;
@@ -312,6 +421,7 @@ fn filled(a:vec3f,w:vec3f,len:f32,facing:f32)->vec3f{
    l+=bright*(.05+.09*sin(8.*r.x+4.*r.z))+.21*bright*bell(r.y,.36,.12);
    l+=.54*bell(r.y+.35*r.x,.55,.027)*bright+.42*bell(r.y+.2*r.x,.53,.018)*fres;
    l+=.18*vec3f(1.,.75,.88)*bell(r.y,.315,.029);
+   l=mix(l,cloud(l,p,ray,len-k),.74);
    l=mix(l,air(l,p,ray,len-k,hot),.43);
    l+=.47*ridge*vec3f(1.,.94,.97)+bright*.17;
    cover=.90;
@@ -319,7 +429,7 @@ fn filled(a:vec3f,w:vec3f,len:f32,facing:f32)->vec3f{
    l=bright*.8+studio(reflected)*.34;cover=.39;
   }
  }
- let hot=(dye(a)+2.*dye(a+w*liquid*.5)+dye(a+w*liquid))*.25;
+ let hot=dissolved();
  let shine=mix(vec3f(.012,.87,.96),vec3f(1.,.048,.024),hot);
  if(liquid>0.&&!enters){
   let ink=mix(vec3f(.005,.051,.43),vec3f(.24,.001,.05),hot);
@@ -338,6 +448,7 @@ fn filled(a:vec3f,w:vec3f,len:f32,facing:f32)->vec3f{
   t+=shine*(.16+.15*sin(beam*12.))*pool+streak*pool;
   t+=shine*.51*bell(a.y,-.26,.072)*fall;
   t+=shine*(.4*bell(liquid,.35,.085)+.46*bell(liquid,.17,.052));
+  t=cloud(t,a,w,liquid);
   if(facing>.54){t=mix(t,air(t,a,w,liquid,hot),smoothstep(.54,.87,facing));}
  }else if(!enters){
   t+=vec3f(.0,.075,.22)*bell(a.x,-.14,.55);
