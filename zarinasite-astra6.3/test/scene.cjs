@@ -321,7 +321,7 @@ test('two colors persist separately and reset as a pair',()=>{
 test('editing held color can preview a full heart without starting a hold or shaking the water',()=>{
  const b=setup({localStorage:{getItem(){throw Error()},setItem(){throw Error()}}});
  const s=b.scene,q=b.document.querySelector,picker=q('#hue'),panel=q('#palette');
- b.tick();q('#charged').onclick();
+ b.tick();q('#colorsButton').onclick();q('#charged').onclick();
  const e={pointerId:6,isPrimary:true,button:0,target:picker};
  picker.onpointerdown(e);
  b.env.dispatch('pointermove',{...e,clientX:1,clientY:2});
@@ -383,4 +383,15 @@ test('pre-rendered fallback recolors both sources but keeps white highlights and
  const pixels=new Uint8ClampedArray([255,0,0,244,0,255,255,255,221,221,221,200,40,20,90,0]);
  tintFrame(pixels,frameColors(pigment(135),pigment(240)));
  assert.deepEqual([...pixels],[0,0,255,244,0,255,0,255,221,221,221,200,40,20,90,0]);
+});
+test('palette starts closed, toggles, and dismisses on Escape',()=>{
+ const b=setup(),q=b.document.querySelector;
+ const button=q('#colorsButton'),panel=q('#palette');
+ b.tick();assert.equal(panel.inert,true);
+ button.onclick();b.tick();assert.equal(panel.inert,false);
+ assert.equal(button['aria-expanded'],'true');
+ button.onclick();b.tick();assert.equal(panel.inert,true);
+ button.onclick();b.env.dispatch('keydown',{key:'Escape'});
+ assert.equal(panel.inert,true);assert.equal(button['aria-expanded'],'false');
+ b.down();b.tick();b.up();b.tick();assert.equal(panel.inert,true);
 });
