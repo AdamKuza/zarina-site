@@ -1,0 +1,1209 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Для Зарины 🩵</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='27' font-size='28'>🩵</text></svg>">
+<link rel="preload" href="crystal.webp" as="image">
+<style>
+@font-face{font-family:Vibes;font-display:swap;src:url(lettering.woff) format("woff")}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{height:100dvh;margin:0;overflow:hidden;background:#000;color:white;font:14px Arial,sans-serif;touch-action:none;overscroll-behavior:none}
+#space{display:block;position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#gem{position:fixed;top:0;left:0;pointer-events:none;transform-origin:50% 50%;will-change:transform}
+#gem>*{position:absolute;inset:0;width:100%;height:100%}
+button{color:inherit;border:0;background:none;cursor:pointer;touch-action:none;padding:0}
+button:focus-visible{outline:2px solid #fff;outline-offset:7px}
+#heart,#hint,#again,h1{position:fixed;left:50%;transform:translate(-50%,-50%)}
+#heart:disabled~.touch-pad input{pointer-events:none!important}
+#heart{border-radius:44%;z-index:1}
+#hint{max-width:96vw;cursor:pointer;text-align:center;color:#b9e8ff;font-size:clamp(12px,1vw,14px);letter-spacing:min(.24em,.68vw);text-indent:min(.24em,.68vw);text-transform:uppercase;white-space:nowrap;transition:opacity .35s}
+#hint svg{display:block;margin:0 auto 15px;filter:drop-shadow(0 0 7px #3abaff99);animation:breathe 3s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.55;transform:scale(.94)}}
+#sound,#again{border:1px solid #d5ecff38;border-radius:50%;background:#c9e6ff08;width:44px;height:44px;display:grid;place-items:center;transition:background .3s,border-color .3s,opacity .6s}
+#sound{position:fixed;z-index:3;top:max(env(safe-area-inset-top),clamp(18px,3vw,36px));right:max(env(safe-area-inset-right),clamp(18px,3vw,40px));color:#c3d4df;display:flex;align-items:center;justify-content:center;gap:3px}
+#sound:hover,#again:hover{border-color:#ffffff75;background:#c9e6ff16}
+#sound i{display:block;width:2px;height:5px;border-radius:4px;background:currentColor}
+#sound i:nth-child(2){height:13px;animation-delay:-.42s}
+#sound i:nth-child(3){height:19px;animation-delay:-.14s}
+#sound i:nth-child(4){height:10px;animation-delay:-.64s}
+#sound i:nth-child(5){height:7px;animation-delay:-.27s}
+#sound[aria-pressed=true] i {animation-name:sound;animation-duration:.73s;animation-iteration-count:infinite;animation-direction:alternate;box-shadow:0 0 7px currentColor}
+@keyframes sound{from{transform:scaleY(.35)}to{transform:scaleY(1.45)}}
+h1{width:max-content;padding:.35em .55em;overflow:visible;font:400 min(12vw,9.5vh,106px)/1.4 Vibes,cursive;text-shadow:0 0 12px #ff967b,0 0 36px #ff3418;margin:0;white-space:nowrap;pointer-events:none;opacity:0}
+.show h1{animation:appear 1.65s both}
+@keyframes appear{from{opacity:0;filter:blur(12px);transform:translate(-50%,-25%) scale(.83)}to{opacity:1;filter:none}}
+#again{opacity:0;visibility:hidden;color:#ffd2c9}
+.show #again{opacity:1;visibility:visible;transition-delay:1.6s}
+@media(prefers-reduced-motion:reduce){#hint svg,.show h1,#sound i{animation:none!important}.show h1{opacity:1}}
+</style>
+<body>
+<canvas id="space" aria-hidden="true"></canvas>
+<div id="gem" aria-hidden="true">
+ <img id="crystal" fetchpriority="high" src="crystal.webp" alt="">
+ <canvas id="volume" hidden></canvas>
+ <canvas id="frames" width="388" height="388" hidden></canvas>
+</div>
+<button id="heart" aria-label="Удерживай сердце" disabled></button>
+<div id="hint" aria-hidden="true">
+<svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="#88d8ff" stroke-width="1.45" stroke-linecap="round">
+<path d="M5 10a12.3 12.3 0 0 1 23.2 5M3.6 15c0 3-.1 4.3-.8 6M6 24c1.6-3 1.4-6.1 1.6-9A8.5 8.5 0 0 1 23 10.4M24.4 14c.4 4.6-.2 9.2-1.6 12.7M28.1 19l-.5 3.8M9.3 26.9a29 29 0 0 0 2.2-8M11.6 14.4a4.5 4.5 0 0 1 8.9 1c.1 2.4-.2 5.2-.6 7.3M19 26l-1.2 3.1M16 15.4c0 5.7-.7 9.3-2.7 13.5"/>
+</svg>Удерживай сердце</div>
+<h1 lang="fr" aria-live="polite"></h1>
+<button id="again" aria-label="Повторить"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+<button id="sound" aria-label="Звук сердцебиения" aria-pressed="false" title="Звук сердцебиения"><i></i><i></i><i></i><i></i><i></i></button>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), heart=$('#heart'), hint=$('#hint'), again=$('#again'), sound=$('#sound'), title=$('h1');
+const gem=$('#gem');
+const canvas=$('#space'), ctx=canvas.getContext('2d',{alpha:false});
+const {sin,cos,PI,random,exp,min,max,floor}=Math;
+const clamp=x=>max(0,min(1,x)),mix=(a,b,f)=>a+(b-a)*f;
+function smooth(x){x=clamp(x);return x*x*(3-2*x)}
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// All scene cues are in seconds, measured from the start of an uninterrupted hold.
+const timing=Object.freeze({fill:3.45, fireStart:3.95, ignite:4.75, reveal:.62, drain:1.55});
+const dedication="Zarina, je t'aime";
+const motion=reduce?0:1;
+const model={width:144,height:288,depth:96,scale:16384,origin:2048,bubbles:24,drops:7};
+let W,H,X,Y,S,dpr,hold=null,charge=0,finalTime=-1,time=0,phase=.7,pop=0,beat=0,last=null;
+let chargeAt=0,frameId=null;
+function resize(){
+ W=max(1,innerWidth);H=max(1,innerHeight);X=W/2;Y=H*.46;S=min(W*.695,H*.476,476);
+ dpr=min(devicePixelRatio,2,Math.sqrt(2400000/(W*H)));
+ canvas.width=Math.ceil(W*dpr);canvas.height=Math.ceil(H*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ gem.style.width=gem.style.height=S*1.15+'px';
+ heart.style.cssText='width:'+S+'px;height:'+S*.86+'px;top:'+Y+'px';
+ hint.style.top=min(H-48,Y+S*.395+min(H*.145,136))+'px';
+ title.style.top=(H*.57-S*.784-min(41,H*.062))+'px';
+ again.style.top=min(H-38,H*.57+S*.43+H*.106)+'px';
+}
+resize();addEventListener('resize',resize);
+function surface(w,h=w){
+ let c=document.createElement('canvas');c.width=w;c.height=h;return c;
+}
+let audio, audible=false;
+const voices=new Set();
+function quiet(){
+ for(const osc of voices)osc.stop();
+ voices.clear();
+ if(audio)audio.suspend().catch(()=>{});
+}
+function resumeAudio(){
+ if(!audible||document.hidden)return;
+ audio.resume().catch(()=>{audible=false;sound.setAttribute('aria-pressed','false')});
+}
+function tone(freq,end,gain,len,delay=0){
+ if(!audible||document.hidden)return;
+ const t=audio.currentTime+delay, osc=audio.createOscillator(), amp=audio.createGain();
+ osc.frequency.setValueAtTime(freq,t);osc.frequency.exponentialRampToValueAtTime(end,t+len);
+ amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(gain,t+.017);amp.gain.exponentialRampToValueAtTime(.0001,t+len);
+ voices.add(osc);osc.onended=()=>voices.delete(osc);
+ osc.connect(amp);amp.connect(audio.destination);osc.start(t);osc.stop(t+len);
+}
+function lubDub(){tone(110,44,.33,.32);tone(88,42,.22,.26,.18)}
+const AudioEngine=window.AudioContext||window.webkitAudioContext;
+sound.disabled=!AudioEngine;
+sound.onclick=()=>{
+ try{audio??=new AudioEngine()}catch{sound.disabled=true;return}
+ audible=!audible;sound.setAttribute('aria-pressed',audible);
+ if(audible){resumeAudio();lubDub()}else quiet();
+};
+// A completed tap can be required for sticky activation on Android Chrome.
+// Keep the original hold gesture available even before the first tap.
+function makeFeedback(){
+ const motor=typeof navigator.vibrate==='function';
+ const caption=hint.lastChild;
+ const original=motor?caption.textContent:'';
+ let prime=motor && navigator.maxTouchPoints>0 &&
+           navigator.userActivation?.hasBeenActive===false;
+ let active=false,playing=false,roll=false,pressTime=0;
+ if(prime)caption.textContent='Коснись, затем удерживай';
+ function play(pattern){
+  if(!motor||document.hidden||navigator.userActivation?.hasBeenActive===false)return;
+  try{playing=navigator.vibrate(pattern)!==false}catch{playing=false}
+ }
+ function stop(){
+  active=false;
+  if(playing)try{navigator.vibrate(0)}catch{}
+  playing=false;
+ }
+ function pulse(f){
+  // Android drives the motor between pauses even when animation frames drop.
+  const length=Math.round(32+f*46);
+  const gap=Math.round(125-49*f);
+  const pattern=[length,gap,Math.round(length*.72)];
+  if(f>.30)pattern.push(150,28);
+  if(f>.61)pattern.push(94,35,78,40);
+  play(pattern);
+ }
+ function begin(){
+  if(!motor)return;
+  active=true;roll=false;pressTime=performance.now();
+  if(!prime||navigator.userActivation.hasBeenActive)pulse(clamp(charge/timing.fill));
+ }
+ function unlock(e){
+  if(!prime||!e.isPrimary||!navigator.userActivation.hasBeenActive)return;
+  prime=false;caption.textContent=original;removeEventListener('pointerup',unlock);
+  if((e.target===heart||e.target===hint||hint.contains(e.target)) &&
+      performance.now()-pressTime<400&&!playing)play(32);
+ }
+ if(prime)addEventListener('pointerup',unlock);
+ function full(){
+  if(active)play([80,68,65,58,77]);
+ }
+ function update(progress,beatStart){
+  if(!active)return;
+  if(progress>=timing.ignite){
+   play([145,62,88]);active=false;return;
+  }
+  if(prime&&!navigator.userActivation.hasBeenActive)return;
+  if(progress>=timing.fill+.39){
+   if(!roll){
+    roll=true;
+    play([40,90,45,76,50,62,55,49,60,37,65,29,70,23,75]);
+   }
+  }else if(progress<timing.fill-.14&&beatStart&&progress>.29){
+   pulse(progress/timing.fill);
+  }
+ }
+ return {begin,stop,update,full};
+}
+const feedback=makeFeedback();
+// WebKit requires a direct touch on the native switch. A tap can tick on
+// release, while after ~200 ms it tracks horizontal movement of the thumb.
+// Use progressively shorter drag steps for the same gesture that tilts the heart.
+function attachTouchFeedback(target){
+ const pad=document.createElement('div');
+ pad.className='touch-pad';
+ pad.setAttribute('aria-hidden','true');
+ pad.style.cssText='position:fixed;z-index:2;overflow:hidden;touch-action:none;pointer-events:none;border-radius:'+(target===heart?'44%':'0');
+ document.body.appendChild(pad);
+ let bounds;
+ function fit(){
+  const r=bounds=target.getBoundingClientRect();
+  Object.assign(pad.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+ }
+ fit();addEventListener('resize',fit);
+ let touchId=null,started=0,previous=0,travel=0,last=0,side=false;
+ function newSwitch(){
+  const input=document.createElement('input');
+  input.type='checkbox';
+  input.setAttribute('switch','');
+  input.tabIndex=-1;
+  input.style.cssText='position:absolute;top:0;left:0;width:100%;height:100%;margin:0;opacity:.01;appearance:auto;pointer-events:auto;touch-action:none';
+  pad.replaceChildren(input);
+  return input;
+ }
+ let input=newSwitch();
+ function align(x){
+  const r=bounds;
+  input.style.left=(x-r.left-r.width*(side?.91:.09))+'px';
+ }
+ pad.addEventListener('touchstart',e=>{
+  if(heart.disabled||hold!==null||e.touches.length!==1)return;
+  const point=e.changedTouches[0];
+  touchId=point.identifier;
+  previous=point.clientX;
+  side=input.checked;
+  started=last=performance.now();
+  travel=0;
+  align(previous);
+  start(pad);
+ },{passive:true});
+ pad.addEventListener('touchmove',e=>{
+  if(hold!==pad||touchId===null)return;
+  const point=Array.from(e.changedTouches).find(t=>t.identifier===touchId);
+  if(!point)return;
+  const now=performance.now(),x=point.clientX;
+  const progress=clamp(charge/timing.ignite);
+  travel+=Math.abs(x-previous);previous=x;
+  if(now-started>215&&now-last>=mix(170,46,progress)&&travel>=mix(14,3,progress)){
+   side=!side;last=now;travel=0;
+  }
+  align(x);
+  lean({isPrimary:true,pointerId:pad,clientX:x,clientY:point.clientY});
+ },{passive:true});
+ function end(e){
+  if(touchId===null||!Array.from(e.changedTouches).some(t=>t.identifier===touchId))return;
+  touchId=null;release(pad,e.type==='touchend');input.style.left='0';
+  // Let the browser finish the real tap before resetting its drag state.
+  const old=input;
+  setTimeout(()=>{if(input===old&&touchId===null)input=newSwitch()},0);
+ }
+ pad.addEventListener('touchend',end,{passive:true});
+ pad.addEventListener('touchcancel',end,{passive:true});
+ pad.oncontextmenu=e=>e.preventDefault();
+}
+if(navigator.maxTouchPoints>0 && typeof navigator.vibrate!=='function' &&
+   'switch' in document.createElement('input')){
+ attachTouchFeedback(heart);
+ attachTouchFeedback(hint);
+}
+
+function pause(){
+ if(frameId!==null)cancelAnimationFrame(frameId);
+ frameId=null;last=null;
+ release(hold);feedback.stop();relax();quiet();
+}
+function resume(){
+ if(document.hidden||frameId!==null)return;
+ chargeAt=performance.now();
+ resumeAudio();
+ frameId=requestAnimationFrame(frame);
+}
+addEventListener('pagehide',pause);
+addEventListener('pageshow',resume);
+document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());
+
+function start(id){
+ if(hold!==null||finalTime>=0||document.hidden)return;
+ advanceCharge(performance.now());
+ hold=id;feedback.begin();hint.style.opacity=0;pop=.58;phase=.96;
+ emit(36,0);
+}
+function release(id,completed=false){
+ if(id===null||id!==hold)return;
+ // A real release can land between the last animation frame and ignition.
+ if(completed){
+  advanceCharge(performance.now());
+  if(finalTime>=0)return;
+ }
+ feedback.stop();relax();hold=null;
+ chargeAt=performance.now();
+ if(finalTime<0)hint.style.opacity=1;
+}
+for(const target of [heart,hint]){
+target.onpointerdown=e=>{
+ if(e.button||!e.isPrimary||heart.disabled)return;
+ try{target.setPointerCapture(e.pointerId)}catch{ /* Window handlers also track release. */ }
+ start(e.pointerId);
+};
+target.oncontextmenu=e=>e.preventDefault();
+target.onpointerup=e=>release(e.pointerId,true);
+target.onlostpointercapture=target.onpointercancel=e=>release(e.pointerId);
+}
+heart.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat) start('key')}};
+heart.onkeyup=e=>{if([' ','Enter'].includes(e.key))release('key',true)};
+heart.onblur=()=>release('key');
+addEventListener('blur',()=>{release(hold);feedback.stop()});
+again.onclick=e=>{
+ feedback.stop();
+ document.body.classList.remove('show');title.textContent='';finalTime=-1;hold=null;charge=0;pop=.45;
+ hint.style.pointerEvents='';hint.style.opacity=1;heart.disabled=false;particles.length=0;emit(50,0);
+ relax();drops.length=0;spray.fill(0);impact=vx=vz=sloshX=sloshZ=tilt=nod=0;
+ if(e?.detail===0)heart.focus({preventScroll:true});
+};
+function ignite(){
+ relax();
+ hint.style.pointerEvents='none';finalTime=0;pop=1;emit(300,1);hold=null;heart.disabled=true;
+ [261.63,329.63,392,523.25,659.26,784].forEach((f,i)=>tone(f,f,.039,3,i*.13));
+}
+function makeGlow(rgb){
+ let c=surface(128),g=c.getContext('2d'),grad=g.createRadialGradient(64,64,0,64,64,64);
+ for(let [r,a] of [[0,1],[.12,.78],[.32,.42],[.55,.16],[.8,.04],[1,0]])grad.addColorStop(r,'rgba('+rgb+','+a+')');
+ g.fillStyle=grad;g.fillRect(0,0,128,128);return c;
+}
+const glows=['0,137,255','255,17,44','255,98,2','115,224,255','255,191,68'].map(makeGlow);
+function glow(x,y,w,h,idx,a){
+ if(a<=0)return;
+ ctx.globalAlpha=clamp(a);ctx.drawImage(glows[idx],x-w/2,y-h/2,w,h);
+}
+function star(x,y,r,idx,a,cross){
+ if(a<.015)return;
+ glow(x,y,r*10,r*10,idx,a*.6);
+ ctx.globalAlpha=clamp(a);ctx.fillStyle=idx===3?'#d9faff':'#fff3cf';
+ ctx.beginPath();ctx.arc(x,y,r*.78,0,PI*2);ctx.fill();
+ if(cross){
+  ctx.beginPath();ctx.moveTo(x-r*5,y);ctx.quadraticCurveTo(x,y,x,y-r*6);
+  ctx.quadraticCurveTo(x,y,x+r*5,y);ctx.quadraticCurveTo(x,y,x,y+r*6);
+  ctx.quadraticCurveTo(x,y,x-r*5,y);ctx.fill();
+ }
+}
+const dust=Array.from({length:420},(_,i)=>({
+ a:random()*PI*2,d:.36+random()**1.5*1.63,z:random(),s:random()*6.28,shine:i%17===0
+}));
+function stars(t,heat){
+ for(const p of dust){
+  const a=p.a+.03*sin(t*.4+p.s),d=p.d+.045*cos(t*.62+p.a);
+  const x=S*cos(a)*d,y=S*sin(a)*d*.82+S*.055*sin(t*.68+p.s);
+  if(Math.abs(x)>X+20||Math.abs(y)>H*.68)continue;
+  const tw=.5+.5*cos(p.s+t*(.8+1.5*p.z)),v=(.14+.86*tw**2)*clamp(1.28-d*.62);
+  star(x,y,(.4+1.4*p.z**3)*min(1,S/245),p.z<heat?4:3,v,p.shine);
+ }
+}
+const particles=[],pool=[];
+const maxParticles=900;
+function emit(count,heat){
+ const n=min(maxParticles-particles.length,Math.round(count*(reduce ? .1 : 1)));
+ for(let i=0;i<n;i++){
+  let a=random()*2*PI,speed=.18+random()*1.85,d=.24+random()*.23;
+  const p=pool.pop()||{};
+  const ax=cos(a),ay=sin(a);
+  p.x=ax*d;p.y=ay*d*.85;p.u=ax*speed;p.v=ay*speed;
+  p.life=.45+random()*1.55;p.age=0;p.hot=random()<heat;p.r=.55+random()*1.7;
+  particles.push(p);
+ }
+}
+function sparks(dt){
+ const drag=exp(-dt*2);
+ for(let i=particles.length-1;i>=0;i--){
+  const p=particles[i];p.age+=dt;
+  if(p.age>=p.life){
+   particles[i]=particles[particles.length-1];particles.pop();pool.push(p);continue;
+  }
+  p.x+=dt*p.u;p.y+=dt*p.v;p.u*=drag;p.v=p.v*drag-dt*(p.hot?.58:.1);
+  let a=1-p.age/p.life,x=p.x*S,y=p.y*S;
+  if(Math.abs(x)>X+30||Math.abs(y)>H*.6+30)continue;
+  ctx.globalAlpha=a*.72;ctx.strokeStyle=p.hot?'#ff8b1d':'#5acfff';ctx.lineWidth=p.r*.66;
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-p.u*14,y-p.v*14);ctx.stroke();
+  star(x,y,p.r,p.hot?4:3,a,false);
+ }
+}
+// The trace carries a pulse out from the heart on each beat.
+const shape=[[0,0],[.09,0],[.135,-.11],[.16,.06],[.20,0],[.22,-.13],[.245,.34],[.284,-1],[.322,.63],[.356,-.26],[.382,.05],[.405,0],[.47,0],[.51,-.14],[.56,0],[.63,0],[.66,.08],[.68,-.32],[.70,.17],[.72,-.05],[.74,0],[1,0]];
+const strokes=[[12,.034],[6,.075],[3,.17],[1.3,.88]];
+function trace(heat,fire){
+ const narrow=clamp((S/W-.42)*4.2);
+ const base=S*(.354+narrow*.114),span=min(X-base,S*1.72), height=min(S*.205,span*(.19+.114*narrow))*(1+beat*.24);
+ const color='rgb('+[mix(63,255,heat),mix(195,61+92*fire,heat),mix(255,58,heat)].join(',')+')';
+
+  let path=new Path2D();path.moveTo(-.18*S,0);let grad=ctx.createLinearGradient(0,0,span,0);
+  grad.addColorStop(0,color);grad.addColorStop(.28,color);grad.addColorStop(.89,'transparent');grad.addColorStop(1,'transparent');
+  let px=(phase+.145*narrow*sin(phase*PI))*span,py=0;
+  shape.forEach(([x,y],i)=>{
+   path.lineTo((x+.145*narrow*sin(x*PI))*span,y*height);
+   if(i&&x>=phase&&shape[i-1][0]<phase){
+    let [u,v]=shape[i-1];py=height*mix(v,y,(phase-u)/(x-u));
+   }
+  });
+ for(let side=-1;side<=1;side+=2){
+  ctx.save();ctx.scale(side,1);ctx.translate(base,0);
+  ctx.strokeStyle=grad;ctx.lineJoin='round';
+  for(const [width,a] of strokes){
+   ctx.globalAlpha=a;ctx.lineWidth=width;ctx.stroke(path)
+  }
+  if(!reduce)star(px,py,2.1,heat>.5?4:3,clamp(1.25-phase*1.6),false);
+  ctx.restore();
+ }
+}
+const RAD=PI/180, canvasGL=$('#volume'), poster=$('#crystal'), strip=$('#frames');
+const limit=(v,m)=>max(-m,min(v,m));
+let dx=0,dy=0,lastPointer,tilt=0,nod=0,sloshX=0,sloshZ=0,vx=0,vz=0,impact=0;
+let pulseSign=1;
+function lean(e){
+ if(!e.isPrimary || reduce)return;
+ const x=limit((e.clientX-X)*2/S,1);
+ const y=limit((e.clientY-Y)*2/S,1);
+ if(typeof hold==='object'&&hold!==null&&e.pointerId!==hold)return;
+ const down=e.pointerId===hold;
+ if(down && lastPointer){
+  vx=limit(vx+(x-lastPointer.x)*1.5,2.4);
+  vz=limit(vz+(y-lastPointer.y)*1.1,1.9);
+ }
+ dx=down?x:x*.48;
+ dy=down?y:y*.48;
+ lastPointer={x,y};
+}
+function relax(){dx=dy=0;lastPointer=null}
+addEventListener('pointermove',lean);
+addEventListener('pointerdown',lean);
+function pointerEnd(e){
+ if(hold===e.pointerId)release(e.pointerId,e.type==='pointerup');
+ else if(e.isPrimary&&hold===null)relax();
+}
+addEventListener('pointerup',pointerEnd);
+addEventListener('pointercancel',pointerEnd);
+addEventListener('blur',relax);
+const suspended=new Float32Array(model.bubbles*4),spray=new Float32Array(model.drops*4);
+const seeds=Array.from({length:model.bubbles},(_,i)=>({
+ phase:random(),x:(random()-.5)*1.21,z:(random()-.5)*.54,
+ speed:.13+random()*.21,r:i%6===1?.036+random()*.009:.008+random()**2*.021
+}));
+const drops=[];
+function rippleBeat(){
+ if(reduce||useFrames)return;
+ pulseSign=-pulseSign;
+ const strength=hold===null?.105:.58;
+ impact=strength;
+ vx+=pulseSign*strength*.91; vz+=strength*.35;
+ if(charge>.1 && charge<timing.fill*.76 && hold!==null){
+  for(let i=0;i<model.drops;i++){
+   drops[i]={x:pulseSign*(.12+random()*.22),z:(random()-.5)*.42,
+     vx:pulseSign*(random()-.5)*.91,t:-.06*random(),
+     vy:.65+random()*1.04,r:.009+random()*.019};
+  }
+ }
+}
+function evolve(t,f,dt){
+ tilt+=(dx-tilt)*(1-exp(-dt*7));
+ nod+=(dy-nod)*(1-exp(-dt*6));
+ if(useFrames||!render3D)return null;
+ // Coupled damped tilt of the free surface. The glass responds first and
+ // the liquid follows, overshooting slightly on abrupt turns or release.
+ const steps=max(1,Math.ceil(dt*120)), h=dt/steps;
+ const tx=.078*sin(2.57*t)+.18*tilt+.046*sin(5.2*t+f*7);
+ const tz=.042*cos(2*t)+.14*nod;
+ for(let j=0;j<steps;j++){
+  vx+=((tx-sloshX)*58-5.8*vx)*h;
+  vz+=((tz-sloshZ)*68-6.2*vz)*h;
+  sloshX+=vx*h;sloshZ+=vz*h;
+ }
+ impact*=exp(-dt*3.4);
+ const flow=motion*(1-smooth((f-.72)/.28));
+ const sx=flow*limit(sloshX,.30),sz=flow*limit(sloshZ,.24);
+ const height=-.12+1.015*f;
+ const delta=reduce?0:dt;
+ for(let i=0;i<seeds.length;i++){
+  const b=seeds[i];
+  const base=-.70+.35*Math.abs(b.x);
+  const dist=max(.19,height-base);
+  b.phase=(b.phase+delta*b.speed/dist*(1+.32*f))%1;
+  const u=b.phase;
+  const y=base+u*dist;
+  const x=b.x*(1+min(0,y)*.84)+.043*sin(3*t+1.33*i)-tilt*.052;
+  const k=4*i;
+  suspended[k]=x;suspended[k+1]=y+sx*x;
+  suspended[k+2]=b.z+.025*cos(t*2.+4*i);
+  suspended[k+3]=b.r*min(1,u*7,(1-u)*7);
+ }
+ for(let i=0;i<drops.length;i++){
+  const b=drops[i],u=b.t+=delta;
+  const k=4*i;
+  spray[k]=b.x+b.vx*u;
+  spray[k+1]=height+sx*spray[k]+sz*b.z+b.vy*u-3.72*u*u;
+  spray[k+2]=b.z;spray[k+3]=b.r*clamp(u*20)*clamp((b.vy-3.72*u)*3)*flow;
+ }
+ if(drops.length&&drops.every(b=>b.t>b.vy/3.72))drops.length=0;
+ const yaw=-24+motion*(-11*sin(.92*t+.7)+22*sin(f*PI)**2+tilt*39);
+ const pitch=20+motion*(3.6*sin(1.17*t-.53)-nod*12);
+ const roll=-3+motion*(3.25*sin(1.45*t-.55)-tilt*9+sx*18);
+ return {yaw,pitch,roll,sx,sz,flow};
+}
+// Devices with no accelerated WebGL use sprites rendered from the same
+// 3-D model. Hold and release still scrub the animation in both directions.
+let useFrames=false,showPoster=true,sprite=null;
+const atlas={hold:{cols:8,count:64},blue:{cols:8,count:48,fps:14},ruby:{cols:6,count:30,fps:12}};
+const sheets={};
+function loadSheet(key){
+ if(sheets[key])return;
+ const img=new Image();
+ img.decoding='async';
+ img.src=key+'.webp';
+ sheets[key]=img;
+}
+function fallback(){
+ if(useFrames)return;
+ useFrames=true;
+ render3D=null;
+ loadSheet('hold');loadSheet('blue');
+ if(charge>0)loadSheet('ruby');
+}
+let prevSheet='',prevIndex=-1;
+function paintFrames(f,t){
+ if(f>0)loadSheet('ruby');
+ let key=f<=0?'blue':f>=1?'ruby':'hold';
+ let image=sheets[key];
+ if(!image.complete||!image.naturalWidth){
+  if(!sheets.hold.complete||!sheets.hold.naturalWidth)return;
+  key='hold';image=sheets.hold;
+ }
+ const {cols,count,fps}=atlas[key];
+ const frameNo=key==='hold'?f*(count-1):reduce?0:(t*fps)%count;
+ const idx=floor(frameNo), frac=frameNo-idx;
+ if(key===prevSheet&&frameNo===prevIndex)return;
+ prevSheet=key;prevIndex=frameNo;
+ const side=image.naturalWidth/cols;
+ sprite??=strip.getContext('2d');
+ sprite.clearRect(0,0,strip.width,strip.height);
+ function layer(i,weight){
+  sprite.globalAlpha=weight;
+  sprite.drawImage(image,(i%cols)*side,floor(i/cols)*side,side,side,0,0,strip.width,strip.height);
+ }
+ sprite.globalCompositeOperation='lighter';
+ layer(idx,1-frac);
+ if(frac>.001)layer((idx+1)%count,frac);
+ sprite.globalAlpha=1;
+ sprite.globalCompositeOperation='source-over';
+ if(strip.hidden){poster.hidden=true;canvasGL.hidden=true;strip.hidden=false}
+}
+let render3D=null;
+async function setup3D(){
+ if(!window.DecompressionStream)return fallback();
+ const gl=canvasGL.getContext('webgl2',{alpha:true,antialias:false,premultipliedAlpha:false,
+  preserveDrawingBuffer:false,depth:false,stencil:false,failIfMajorPerformanceCaveat:true});
+ if(!gl||gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)<max(model.width,model.height,model.depth))return fallback();
+ canvasGL.addEventListener('webglcontextlost',fallback);
+ const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+ if(dbg&&/llvmpipe|swiftshader|software rasterizer/i.test(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)))return fallback();
+ const fieldRequest=fetch('interior.bin');
+ const program=gl.createProgram();
+ function attach(type,src){
+  const code=gl.createShader(type);
+  gl.shaderSource(code,src);
+  gl.compileShader(code);gl.attachShader(program,code);gl.deleteShader(code);
+  return code;
+ }
+ const vert=attach(gl.VERTEX_SHADER,`#version 300 es
+precision highp float;
+out vec2 uv;
+void main(){
+ vec2 a=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+ uv=a;gl_Position=vec4(a,0.,1.);
+}
+`);
+ const frag=attach(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;
+precision highp sampler3D;
+in vec2 uv;
+out vec4 outPixel;
+uniform sampler3D field;
+uniform vec3 angles;
+uniform vec4 fluid; // fill, surface slopes, time
+uniform vec4 bubbles[${model.bubbles}];
+uniform vec4 spray[${model.drops}];
+uniform vec2 wave; // impact and oscillation
+
+const float thickness=.091;
+const vec3 aqua=vec3(.035,.78,1.);
+
+
+const vec3 gold=vec3(1.,.56,.082);
+float sat(float v){return clamp(v,0.,1.);}
+float sq(float x){return x*x;}
+float fifth(float x){return x*x*x*x*x;}
+vec3 safe(vec3 r,vec3 n,float f){
+ vec3 v=refract(r,n,f);
+ return dot(v,v)<.5 ? reflect(r,n) : v;
+}
+float body(vec3 p){
+ vec3 tc=vec3(abs(p.x)*.888888889,.5+p.y*.444444444,abs(p.z)*1.333333333);
+ return textureLod(field,tc,0.).r;
+}
+
+float wall(vec3 p){
+ float s=body(p);
+ return max(s,-(s+thickness));
+}
+vec3 normalOf(vec3 p){
+ vec2 h=vec2(.014,0.);
+ return normalize(vec3(wall(p+h.xyy)-wall(p-h.xyy),
+             wall(p+h.yxy)-wall(p-h.yxy),
+             wall(p+h.yyx)-wall(p-h.yyx)));
+}
+mat3 rotation(vec3 a) {
+ vec3 c=cos(a), s=sin(a);
+ return mat3(c.x,0,-s.x, 0,1,0, s.x,0,c.x)*
+    mat3(1,0,0, 0,c.y,-s.y, 0,s.y,c.y)*
+    mat3(c.z,s.z,0, -s.z,c.z,0, 0,0,1);
+}
+mat3 view=mat3(1.);
+vec3 camera(vec3 d){return d*view;}
+float colorAt(float h){
+ return smoothstep(h-.105,h+.09,fluid.x*4.65-1.);
+}
+float fog(float h,float mu,float s){
+ return exp(-sq((h-mu)/s));
+}
+float lightBox(vec3 d,vec3 center,vec3 across,vec2 wh,float softness){
+ vec3 c=normalize(center);
+ vec3 a=normalize(cross(across,c)),b=cross(c,a);
+ vec2 p=abs(vec2(dot(d,b),dot(d,a)))/wh;
+ float k=dot(d,c);
+ return (1.-smoothstep(1.-softness,1.+softness,pow(dot(p*p,p*p),.25)))*smoothstep(.0,.32,k);
+}
+vec3 studio(vec3 v){
+ // Long photographic light cards reflected by the outer and inner interfaces.
+ vec3 d=camera(v);
+ float key=lightBox(d,vec3(-.72,.79,.38),vec3(.75,.52,.06),vec2(.53,.194),.16);
+ float soft=lightBox(d,vec3(-.72,.79,.38),vec3(.75,.52,.06),vec2(.67,.35),.52);
+ float strip=lightBox(d,vec3(.9,.22,-.1),vec3(.23,-.88,0),vec2(.73,.043),.09);
+ float side=lightBox(d,vec3(-.98,-.25,-.54),vec3(.28,-1.,-.1),vec2(.66,.043),.19);
+ float top=lightBox(d,vec3(.22,.91,-.6),vec3(.95,-.22,.25),vec2(.82,.078),.13);
+ float lower=lightBox(d,vec3(.26,-.96,.28),vec3(1.,.27,.1),vec2(.63,.042),.28);
+ return vec3(1.,.999,1.)*(key*1.08+soft*.21+side*.79+lower*.19+strip*.98+top*.86)+
+    vec3(.41,.69,.79)*(.33*smoothstep(.03,1.,d.y)+.11*smoothstep(.0,1.,-d.x));
+}
+float water(vec3 p);
+vec3 colorGlass(vec3 p,vec3 d){
+ vec3 v=camera(d);
+ float hot=colorAt(p.y)*smoothstep(-.31,-.02,-water(p));
+ float h=.62+.46*v.y+.26*p.y;
+ vec3 tint=mix(aqua,vec3(1.,.18,.06),hot);
+ vec3 deep=mix(vec3(.001,.036,.204),vec3(.29,.001,.056),hot);
+ float blend=.94*smoothstep(.72,1.31,h)+.8*(1.-smoothstep(.19,.62,h));
+ return mix(deep,tint,blend);
+}
+float water(vec3 p){
+ float t=fluid.w;
+ float f=fluid.x;
+ float z=p.z,x=p.x;
+ float level=-.12+1.015*f;
+ float slosh=fluid.y*x+fluid.z*z;
+ if(wave.y==0.)return p.y-level-slosh;
+ float w=.046*sin(5.5*x+3.*z+t*2.7)+.018*sin(-7.*z+9.*x-t*3.1)
+      +.012*sin(x*14.+z*8.+t*4.9);
+ float pulse=.12*sin(14.*length(p.xz-vec2(.17,.13))-6.*t);
+ return p.y-level-slosh-wave.y*(w*(.44+.91*wave.x)+.051*wave.x*(1.+pulse));
+}
+vec3 waterN(vec3 p) {
+ vec2 e=vec2(.003,0.);
+ return normalize(vec3(water(p+e.xyy)-water(p-e.xyy),.006,
+             water(p+e.yyx)-water(p-e.yyx)));
+}
+float firstWall(vec3 ro,vec3 rd){
+ float t=2.69;
+ for(int i=0;i<34;i++){
+  float s=body(ro+rd*t);
+  if(s<.00048)break;
+  t+=s;
+  if(t>5.09)break;
+ }
+ return t;
+}
+float exitCavity(vec3 start,vec3 w){
+ float t=.018;
+ for(int i=0;i<20;i++){
+  vec3 p=start+t*w;
+  float s=-body(p)-thickness;
+  if(s<.0008)break;
+  t+=s;
+ }
+ return t;
+}
+vec3 through(vec3 a,vec3 w,float L,float h){
+ vec3 b=a+w*L;
+ vec3 nb=-normalOf(b);
+ float ci=sat(dot(w,nb));
+ vec3 wb=safe(w,-nb,mix(.68,.89,h));
+ vec3 wo=safe(wb,-normalOf(b+wb*(thickness/max(.44,dot(wb,nb)))),1.49);
+ vec3 reflectB=reflect(w,nb);
+ vec3 tint=mix(aqua,vec3(1.,.13,.11),colorAt(b.y));
+ float rim=1.-smoothstep(.01,.82,ci);
+ vec3 back=colorGlass(b,wo)*.80+studio(wo)*.13+studio(reflectB)*(.21+.41*rim);
+ float c=dot(b,normalize(vec3(.44,-.7,.3)))+.15*wo.x;
+ back+=tint*(.08+ .46*rim+ .12*fog(c,.6,.18)+.05*fog(c,.6,.03));
+ vec3 right=camera(reflectB);
+ float ribbon=right.y-.3*right.x+.36*b.x;
+ float depth=.38+.25*cos(3.77*b.x-2.2*b.y+fluid.w*.25);
+ float clear=1.-smoothstep(-.17,.23,water(b));
+ back+=tint*vec3(.4,.68,.94)*(.47*depth+.45*clear+.72*fog(ribbon,-.25,.25)*rim+.17*fog(ribbon,.63,.033));
+ back+=tint*(.18*fog(ribbon,.67,.085)+.21*fog(ci,.52,.057));
+ return back;
+}
+// First visible intersection against moving spherical gas pockets in the fluid.
+vec3 air(vec3 base, vec3 a, vec3 w, float L,float hot){
+ float near=L;
+ vec3 norm=vec3(0.);
+ float r=0.;
+ for(int i=0;i<${model.bubbles};i++){
+  vec4 ball=bubbles[i];
+  vec3 b=ball.xyz-a;
+  float t=dot(b,w);
+  vec3 v=b-t*w;
+  float h=ball.w*ball.w-dot(v,v);
+  if(h>0. && t>0. && t<near){
+   near=t-sqrt(h);
+   norm=normalize(w*near-b);
+   r=ball.w;
+  }
+ }
+ if(r>0.){
+  vec3 n=camera(norm);
+  float k=abs(dot(norm,w));
+  float dark=fog(k,.57,.17);
+  float hi=pow(sat(dot(n,vec3(-.44,.58,.684))),26.);
+  float glint=fog(k,.51,.092)*smoothstep(.35,.8,-n.y);
+  vec3 t=mix(aqua,vec3(1.,.47,.24),hot);
+  vec3 color=base*(.96-.61*dark)+t*(.55*fog(k,.22,.21)+.53*fog(k,.82,.22)*max(-n.y,0.));
+  color+=1.36*hi+glint+fog(k,.2,.24)+.28*studio(reflect(w,norm));
+  base=mix(base,color,.97-.56*sat(near));
+ }
+ return base;
+}
+vec3 filled(vec3 a,vec3 w,float L,float facing){
+ float z=water(a),b=water(a+L*w);
+ vec3 t=through(a,w,L,step(b,0.));
+ bool enters=z>=0.&&b<0.;
+ bool leaves=z<0.&&b>=0.;
+ float liquid=z<0.?L:0.;
+ float hot=0.;
+ vec3 l=vec3(0.);
+ float cover=0.;
+ if(enters||leaves){
+  float lo=0.,hi=L;
+  for(int j=0;j<8;j++){
+  float m=(lo+hi)*.5;
+  if((water(a+w*m)>0.)==enters)lo=m;
+  else hi=m;
+  }
+  float k=(lo+hi)*.5;
+  vec3 p=a+w*k;
+  vec3 n=waterN(p);
+  vec3 ref=reflect(w,n);
+  float vn=abs(dot(n,w));
+  float fres=fifth(1.-vn);
+  hot=colorAt(p.y);
+  vec3 bright=mix(vec3(.008,.66,.97),vec3(.99,.085,.131),hot);
+  liquid=enters?L-k:k;
+  if(enters){
+   vec3 throughWater=safe(w,n,.75);
+   vec3 base=mix(vec3(.00,.052,.31),vec3(.24,.001,.04),hot);
+   float lum=.47+dot(ref,normalize(vec3(-.6,.7,-.83)))*.32+.17*camera(ref).x;
+   float left=dot(p,view[2]);
+   float ridge=1.-smoothstep(.003,.035,min(k,L-k));
+   vec3 r=camera(ref);
+   float sparkle=pow(sat(dot(r,normalize(vec3(-.38,.71,-.6)))),38.);
+   l=mix(base,bright,sat(.66*lum+.77*left+.17))*mix(.69,1.1,sat(lum))+
+     studio(ref)*(.16+.48*fres)+.59*sparkle;
+   l+=bright*(.05+.09*sin(8.*r.x+4.*r.z))+.21*bright*fog(r.y,.36,.12);
+   l+=.54*fog(r.y+.35*r.x,.55,.027)*bright+.42*fog(r.y+.2*r.x,.53,.018)*fres;
+   l+=.18*vec3(1.,.75,.88)*fog(r.y,.315,.029);
+   l=mix(l,air(l,p,throughWater,L-k,hot),.34);
+   l+=.47*ridge*vec3(1.,.94,.97)+bright*.17;
+   cover=.935;
+  }else{
+   l=bright*.8+studio(ref)*.34;cover=.39;
+  }
+ }
+ float h0=colorAt(a.y-min(.16,liquid*.21));
+ vec3 shine=mix(vec3(.012,.87,.96),vec3(1.,.065,.024),h0);
+ if(liquid>.0 && !enters){
+  vec3 ink=mix(vec3(.005,.081,.58),vec3(.43,.001,.06),h0);
+  vec3 absrb=exp(-liquid*mix(vec3(5.,2.8,1.53),vec3(2.31,7.5,5.7),h0));
+  float fall=1.-smoothstep(-.75,-.10,a.y);
+  float caustic=fog(a.y,-.57,.14)*(.43+.4*sin(6.*a.x+5.*a.z))+fog(a.y,-.68,.041)*1.1;
+  float glow=.55*fall+.18+.38*sat(1.-liquid)+.27*sin(4.2*a.x-2.23*a.y);
+  glow=sat(glow);
+  vec3 radiance=mix(ink,shine,glow);
+  t=t*absrb+radiance*(1.-absrb)*1.16+mix(aqua,gold,h0)*(.54*caustic);
+  vec3 local=camera(w);
+  float beam=dot(a,vec3(1.,-.7,-.3))+.65*local.x;
+  vec3 color=mix(vec3(.003,.67,1.),vec3(.82,.011,.077),h0);
+  t+=color*(.18*fog(beam,.28,.25)+.14*fog(beam,-.85,.28));
+  float pool=fog(a.y+.29*a.x*a.x,-.415,.27);
+  float caustics=.54*fog(beam,-.71,.085)+.3*fog(beam+.19*a.y,-.85,.032);
+  t+=shine*(.16+.15*sin(beam*12.))*pool+caustics*pool;
+  t+=shine*.51*fog(a.y,-.26,.072)*fall;
+  t+=shine*(.4*fog(liquid,.35,.085)+.46*fog(liquid,.17,.052));
+  t=mix(t,air(t,a,w,liquid,h0),smoothstep(.63,.9,facing));
+ }else if(!enters){
+  t+=vec3(.0,.075,.22)*fog(a.x,-.14,.55);
+ }
+ float line=min(abs(z),abs(b));
+ float edge=1.-smoothstep(.0005,.010,line);
+ float close=1.-smoothstep(.003,.048,line);
+ t+=vec3(.85,.96,1.)*edge*.90+shine*close*.24;
+ l+=.54*edge+.04*close;
+ vec3 base=mix(t,l,cover);
+ // Sparkling drops over the fluid, intersected on the air segment of the ray.
+ if(z>0. && wave.x>.001 && wave.y>0.){
+  float limit=enters?L-liquid:L;
+  vec3 hitN=vec3(0.);
+  bool hit=false;
+  for(int j=0;j<${model.drops};j++){
+   vec3 delta=spray[j].xyz-a;
+   float tau=dot(delta,w);
+   vec3 offset=delta-w*tau;
+   float discriminant=sq(spray[j].w)-dot(offset,offset);
+   if(discriminant>0.&&tau>0.&&tau<limit){
+  hit=true;
+  limit=tau-sqrt(discriminant);
+  hitN=normalize(w*limit-delta);
+   }
+  }
+  if(hit){
+   vec3 n=camera(hitN);
+   vec3 r=reflect(w,hitN);
+   vec3 gem=mix(vec3(.01,.52,.94),vec3(.99,.034,.071),colorAt(-.12+1.015*fluid.x));
+   base=gem*(.85-.42*n.y)+studio(r)*.70+.51*pow(1.-abs(n.z),2.)+.61*pow(sat(dot(n,normalize(vec3(-.4,.53,.73)))),12.);
+  }
+ }
+ return base;
+}
+vec3 optic(vec3 p,vec3 rd,vec3 n){
+ float ci=sat(-dot(rd,n));
+ vec3 rw=reflect(rd,n);
+ vec3 glass=refract(rd,n,.671);
+ vec3 shine=studio(rw);
+ float f=fifth(1.-ci);
+ // Propagate to the next interface of the hollow heart.
+ float dist=.014;
+ for(int k=0;k<14;k++){
+  float s=-wall(p+dist*glass);
+  if(s<.0004)break;
+  dist+=s;
+ }
+ vec3 q=p+glass*dist;
+ float inD=body(q);
+ bool inward=inD<-.5*thickness;
+ vec3 i=-normalOf(q);
+ float wet=inward?1.-smoothstep(-.032,0.,water(q)):0.;
+ float rel=mix(1.49,1.118,wet);
+ vec3 w=refract(glass,i,rel);
+ float sin2=rel*rel*(1.-sq(dot(i,glass)));
+ float transmit=1.-smoothstep(.942,1.005,sin2);
+ vec3 innerR=reflect(glass,i);
+ float hot=colorAt(p.y)*smoothstep(-.31,-.02,-water(p));
+ vec3 ice=mix(aqua,vec3(1.,.16,.06),hot*.95);
+ vec3 col=colorGlass(p,innerR)*.42+ice*.09+studio(innerR)*.66;
+ vec3 bright=mix(vec3(.58,.93,1.),vec3(1.,.76,.66),hot*.91);
+ if(dot(w,w)>.5&&transmit>0.){
+  vec3 bodyColor;
+  if(inward){
+   float L=exitCavity(q,w);
+   bodyColor=filled(q,w,L,-dot(w,i));
+  }else{
+   bodyColor=.64*colorGlass(q,w)+studio(w)*.5+ice*.16;
+  }
+  col=mix(col,bodyColor,transmit);
+ }
+ float glassAngle=(1.-sq(dot(i,glass)))*2.22;
+ float lash=fog(glassAngle,.974,.031);
+
+ vec3 n2=camera(i);
+ float dark=fog(glassAngle,1.048,.095);
+ float sweep=dot(n2,vec3(-.49,.47,.12));
+ float spot=smoothstep(.18,.69,sweep);
+ vec3 rimLight=mix(vec3(.54,.91,1.),vec3(1.,.79,.64),hot);
+ float shell=1.-smoothstep(.18,.72,ci);
+ col=mix(col,col*.44+ice*.20,shell);
+ col*=1.-.52*dark;
+ col+=rimLight*(.42*fog(glassAngle,1.12,.025)+.42*spot*fog(glassAngle,.86,.14));
+ col+=ice*.34*fog(glassAngle,.78,.09);
+ col+=.39*shell*studio(innerR);
+
+ col+=ice*(.09*(1.-ci)+.41*lash+.22*fog(sin2,1.20,.12));
+ col+=bright*(.45*lash+.57*fog(ci,.21,.061)+.25*fog(ci,.42,.023));
+ col*=1.-.56*fog(ci,.324,.058);
+ col=mix(col,mix(ice,vec3(.89,.99,1.),.63),f);
+ float gl=pow(sat(dot(camera(rw),normalize(vec3(-.8,.7,.25)))),11.);
+ col+=ice*gl*.34;
+ // Optical path across the side wall and its pair of rim reflections.
+ float mask=smoothstep(.70,1.10,glassAngle);
+ float az=n2.x+.58*n2.y;
+ float ribbon=glassAngle+.08*az;
+ float glint=fog(ribbon,.94,.024);
+ col*=1.-.55*mask*(.72+.28*sin(8.*az));
+ col+=.73*rimLight*glint+.5*ice*fog(ribbon,.86,.036);
+ col+=.44*ice*mask*pow(abs(sin(8.*az+2.*ci)),5.);
+ col+=rimLight*(.42*fog(ci,.112,.024)+.41*fog(glassAngle,1.055,.019));
+ col+=ice*.072;
+ // A narrow secondary reflection and a broad blue or rose bounce on the beveled glass.
+ float glancing=fog(ribbon,.732,.095);
+ float longLight=fog(ci,.80,.045)*smoothstep(.04,.48,n2.x)*(1.-smoothstep(-.57,.12,n2.y));
+ col+=.11*glancing*rimLight+.28*longLight*bright;
+ col+=.09*fog(az,.5,.18)*vec3(.28,.61,.89);
+
+ return col+shine*(.84+.37*f);
+}
+void main(){
+ // Cull rays outside the projected bounding sphere before sampling the field.
+ if(dot(uv,uv)>1.12){outPixel=vec4(0.);return;}
+ view=rotation(angles);
+ vec3 ro=view*vec3(0.,0.,3.95);
+ vec3 rd=view*normalize(vec3(uv*1.17,-3.95));
+ float t=firstWall(ro,rd);
+ vec3 p=ro+t*rd;
+ if(t>5.09||wall(p)>.003){outPixel=vec4(0.);return;}
+ vec3 n=normalOf(p);
+ vec3 result=optic(p,rd,n);
+ vec3 mid=min(result,.75);
+ vec3 l=mid+.25*(1.-exp(-4.*max(vec3(0.),result-mid)));
+ outPixel=vec4(clamp(l,0.,1.),1.);
+}
+`);
+ gl.linkProgram(program);
+ const response=await fieldRequest;
+ if(!response.ok)throw Error('Missing volume');
+ const stream=response.body.pipeThrough(new DecompressionStream('deflate'));
+ const encoded=new Int8Array(await new Response(stream).arrayBuffer());
+ const {width,height,depth}=model;
+ if(encoded.length!==width*height*depth)throw Error('Incomplete volume');
+ if(useFrames)return;
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
+  throw Error([gl.getProgramInfoLog(program),gl.getShaderInfoLog(vert),gl.getShaderInfoLog(frag)].join(' '));
+ }
+ gl.useProgram(program);
+ const field=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_3D,field);
+ for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,axis,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ // The mixed finite differences reset per z-slice. Reuse an 8-slice
+ // staging buffer instead of materializing a second, 16 MB copy of the field.
+ gl.texStorage3D(gl.TEXTURE_3D,1,gl.R16F,width,height,depth);
+ const slab=8,row=new Int32Array(width),sdf=new Float32Array(width*height*slab);
+ let k=0;
+ for(let z=0;z<depth;z+=slab){
+  const count=min(slab,depth-z);
+  let index=0;
+  for(let slice=0;slice<count;slice++){
+   row.fill(0);
+   for(let y=0;y<height;y++){
+    let total=model.origin;
+    for(let x=0;x<width;x++){
+     row[x]+=encoded[k++];total+=row[x];sdf[index++]=total/model.scale;
+    }
+   }
+  }
+  gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,z,width,height,count,gl.RED,gl.FLOAT,sdf);
+ }
+ const uniform=name=>gl.getUniformLocation(program,name);
+ gl.uniform1i(uniform('field'),0);
+ const rot=uniform('angles'),fluid=uniform('fluid'),wave=uniform('wave'),
+       bubbles=uniform('bubbles[0]'),drops=uniform('spray[0]');
+ if(gl.getError()!==gl.NO_ERROR)throw Error('Volume texture unavailable');
+ const minSize=292,maxSize=624;
+ let limit=maxSize,slow=0,settled=0,size=0,stable=0;
+ let lastFill=-1;
+ render3D=(f,t,dt,pose)=>{
+  if(!reduce&&++settled>6&&dt>0){
+   slow=max(0,slow+(dt>.041?1:-.42));
+   if(slow>7){
+    if(size<=minSize)return fallback();
+    limit=max(minSize,floor(min(limit,size)*.77));slow=0;settled=0;stable=0;
+   }
+  }
+  // Only retry a larger buffer after sustained smooth frames.
+  stable=dt>0&&dt<.021?stable+dt:0;
+  if(stable>8&&limit<maxSize&&hold===null){
+   limit=min(maxSize,Math.round(limit*1.12));stable=0;
+  }
+  const wanted=min(limit,max(minSize,Math.round(S*min(devicePixelRatio*1.12,2.36)*1.14)));
+  if(reduce&&size===wanted&&lastFill===f)return;
+  lastFill=f;
+  if(size!==wanted){
+   size=wanted;
+   canvasGL.width=canvasGL.height=size;
+   gl.viewport(0,0,size,size);
+  }
+  gl.uniform3f(rot,pose.yaw*RAD,pose.pitch*RAD,pose.roll*RAD);
+  gl.uniform4f(fluid,f,pose.sx,pose.sz,t);
+  gl.uniform2f(wave,impact,pose.flow);
+  gl.uniform4fv(bubbles,suspended);
+  gl.uniform4fv(drops,spray);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  if(showPoster){
+   if(gl.getError()!==gl.NO_ERROR)return fallback();
+   poster.hidden=true;canvasGL.hidden=false;showPoster=false;
+  }
+ };
+}
+function drawHeart(x,y,zoom,f,t,dt){
+ const pose=evolve(t,f,dt);
+ const offset=-.055*S*sin((pose?pose.yaw:-26)*RAD);
+ const position='translate3d('+(x+offset-S*.575)+'px,'+(y-S*.558)+'px,0) ';
+ const tiltFrames=useFrames?'perspective(760px) rotateY('+(tilt*19)+'deg) rotateX('+(-nod*13)+'deg) rotate('+(-tilt*6)+'deg) ':'';
+ gem.style.transform=position+tiltFrames+'scale('+zoom+')';
+ if(useFrames)paintFrames(f,t);
+ else if(render3D)render3D(f,t,dt,pose);
+}
+setup3D().catch(error=>{console.warn(error);fallback()});
+// Flowing layers of noise displace a field of heat around both lobes.
+const flame=surface(224,192),fc=flame.getContext('2d');
+const pixels=fc.createImageData(flame.width,flame.height);
+const noiseMap=new Float32Array(256*256);
+const rowOffsets=new Int32Array(5),weights=new Float64Array(5);
+const frequencies=[1,1.75,1.3,2,4];
+let lastFire=-Infinity;
+// Five noise layers share the same vertical interpolation across each row.
+function noise(x,layer){
+ const a=floor(x),u=x-a;
+ const i=(a+rowOffsets[layer])&65535;
+ const left=mix(noiseMap[i],noiseMap[(i+256)&65535],weights[layer]);
+ const right=mix(noiseMap[(i+1)&65535],noiseMap[(i+257)&65535],weights[layer]);
+ return mix(left,right,u*u*(3-2*u));
+}
+function refreshFire(t,amount){
+ if(lastFire===-Infinity){
+  for(let i=0;i<noiseMap.length;i++)noiseMap[i]=random()-.5;
+ }
+ const {width,height}=flame;
+ const data=pixels.data,scale=width/1.4;
+ const radius=.19+.184*amount;
+ for(let j=0,k=0;j<height;j++){
+  const y=j/scale-.9,flow=y*4+t*2.7;
+  const vertical=((y+.115)*.66)**2,curlStrength=min(1,-y+.4);
+  const opacity=255*clamp((.26-y)*4)*clamp(j/15);
+  for(let layer=0;layer<frequencies.length;layer++){
+   const sampleY=flow*frequencies[layer],row=floor(sampleY),v=sampleY-row;
+   rowOffsets[layer]=row*256;weights[layer]=v*v*(3-2*v);
+  }
+  for(let i=0;i<width;i++,k+=4){
+   const x=(i-width/2)/scale;
+   const curl=noise(x*6,0)*.165+noise(x*15,1)*.054;
+   const a=x+curl*curlStrength;
+   const dist=Math.sqrt(((Math.abs(a)-.225)*1.24)**2+vertical);
+   // The remaining three layers can add at most .43 * .45 to the radius.
+   if(dist>radius+.194){data[k+3]=0;continue}
+   const v=noise(a*11,2)*.51+noise(a*27,3)*.24+noise(a*54,4)*.11;
+   const h=(radius-dist+v*.45)*5;
+   data[k]=255*clamp(h*4);data[k+1]=255*clamp(h*1.55-.18);data[k+2]=185*clamp(h*1.7-.85);
+   data[k+3]=opacity*smooth(h*3)*clamp((.7-Math.abs(x))*10);
+  }
+ }
+ fc.putImageData(pixels,0,0);
+ lastFire=t;
+}
+function fireField(t,amount){
+ // Reuse the heat map between updates. Glow and placement still animate every frame.
+ if(t-lastFire>=1/30-.001)refreshFire(t,amount);
+ ctx.globalAlpha=amount;ctx.drawImage(flame,-S*.7,-S*.9,S*1.4,S*1.2);
+}
+function advanceCharge(now){
+ const elapsed=max(0,(now-chargeAt)/1000);
+ chargeAt=max(now,chargeAt);
+ const prev=charge;
+ charge=max(0,min(timing.ignite,charge+elapsed*(hold!==null?1:-timing.drain)));
+ if(charge>=timing.ignite){feedback.update(charge,false);ignite()}
+ else if(prev<timing.fill&&charge>=timing.fill){
+  feedback.full();pop=.85;emit(115,1);tone(392,392,.066,1.4);
+ }
+}
+function frame(now){
+ if(document.hidden){pause();return}
+ frameId=requestAnimationFrame(frame);
+ const elapsed=last===null?0:max(0,(now-last)/1000);
+ if(reduce&&last!==null&&elapsed<.049)return;
+ last=now;
+ // Clamp the physics step only. Slow frames must never extend the gesture.
+ const dt=min(.12,elapsed);
+ time+=dt*(reduce?.14:1);
+ if(finalTime>=0){
+  const old=finalTime;finalTime+=elapsed;
+  if(old<timing.reveal&&finalTime>=timing.reveal){
+   title.textContent=dedication;document.body.classList.add('show');
+   emit(110,1);
+  }
+ }else advanceCharge(now);
+ const f=clamp(charge/timing.fill),heat=smooth(f);
+ const fire=smooth((charge-timing.fireStart)/(timing.ignite-timing.fireStart)),end=smooth(finalTime/.95);
+ phase+=dt*(.77+f*.42+fire*.44-end*.62);
+ if(hold!==null)feedback.update(charge,phase>=1);
+ if(phase>=1){phase%=1;rippleBeat();lubDub();if(charge>0)emit(25+fire*22,heat)}
+ beat=exp(-(((phase-.09)*16)**2))+.56*exp(-(((phase-.27)*20)**2));
+ pop*=exp(-dt*5);
+ const tremor=motion*(f*f*(1-end)*2.1+pop*7);
+ let x=X+tremor*sin(time*102),y=Y+H*.11*end+motion*(tremor*sin(time*133)+S*.012*sin(time*1.85));
+ const zoom=1+motion*(.055*beat+.009*sin(time*3.1)+pop*.11)+.075*f-.053*end;
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+ ctx.save();ctx.translate(x,y);ctx.globalCompositeOperation='lighter';
+ const intensity=.58+beat*.16+pop*.5;
+ glow(0,0,S*3.45,S*2.95,0,(1-heat)*intensity*.54);
+ glow(0,S*.15*(1-heat),S*(3.25+fire),S*(3.2+fire),1,heat*intensity);
+ if(fire)glow(0,-S*.24,S*2.4,S*2.5,2,fire*.59);
+ if(pop>.01)glow(0,0,W*2,H*2,heat>.5?1:0,pop*.24*motion);
+ stars(time,heat);trace(heat,fire);
+ if(hold!==null||finalTime>=0){
+  const count=dt*(19+f*52+fire*50);
+  emit(floor(count+random()),heat);
+ }
+ sparks(dt);
+ ctx.scale(zoom,zoom);
+ glow(0,-S*.04*f,S*1.82,S*1.62,0,(1-heat)*.76);
+ glow(0,S*.32*(1-f),S*1.85,S*1.68,1,heat*.97);
+ if(fire){ctx.save();ctx.scale(.91,.855);fireField(time,fire);ctx.restore()}
+ drawHeart(x,y,zoom,f,time,dt);
+ ctx.restore();
+}
+heart.disabled=false;
+document.fonts?.load("40px Vibes",dedication).catch(()=>{});
+resume();
+</script>
+<!-- Copyright 2015 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE. -->
+</body></html>
