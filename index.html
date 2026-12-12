@@ -18,7 +18,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:7px}
 #heart,#hint,#again,h1{position:fixed;left:50%;transform:translate(-50%,-50%)}
 #heart:disabled~.touch-pad input{pointer-events:none!important}
 #heart{border-radius:44%;z-index:1}
-#hint{max-width:96vw;cursor:pointer;text-align:center;color:#b9e8ff;font-size:clamp(12px,1vw,14px);letter-spacing:min(.24em,.68vw);text-indent:min(.24em,.68vw);text-transform:uppercase;white-space:nowrap;transition:opacity .35s}
+#hint{display:none;max-width:96vw;cursor:pointer;text-align:center;color:#b9e8ff;font-size:clamp(12px,1vw,14px);letter-spacing:min(.24em,.68vw);text-indent:min(.24em,.68vw);text-transform:uppercase;white-space:nowrap;transition:opacity .35s}
 #hint svg{display:block;margin:0 auto 15px;filter:drop-shadow(0 0 7px #3abaff99);animation:breathe 3s ease-in-out infinite}
 @keyframes breathe{50%{opacity:.55;transform:scale(.94)}}
 #sensor,#again{border:1px solid #d5ecff38;border-radius:50%;background:#c9e6ff08;width:44px;height:44px;display:grid;place-items:center;transition:background .3s,border-color .3s,opacity .6s}
@@ -71,7 +71,7 @@ const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const timing=Object.freeze({fill:3.45, fireStart:3.95, ignite:4.75, reveal:.62, drain:1.55});
 const dedication="Zarina, je t'aime";
 const motion=reduce?0:1;
-const model={width:144,height:288,depth:96,scale:16384,origin:2048,bubbles:32,drops:9,wall:.091};
+const model={width:144,height:288,depth:96,scale:16384,origin:2048,bubbles:32,drops:32,wall:.091};
 let W,H,X,Y,S,dpr,hold=null,charge=0,finalTime=-1,time=0,phase=.7,pop=0,beat=0,last=null;
 let chargeAt=0,frameId=null;
 function resize(){
@@ -374,13 +374,18 @@ function trace(heat,fire){
 const RAD=PI/180, volumeCanvas=$('#volume'), poster=$('#crystal'), strip=$('#frames');
 const limit=(v,m)=>max(-m,min(v,m));
 let dx=0,dy=0,lastPointer,tilt=0,nod=0,sloshX=0,sloshZ=0,vx=0,vz=0;
-let pulseSign=1;
+let pulseSign=1,dragX=0,dragZ=0;
 function lean(e){
  if(!e.isPrimary || reduce)return;
  const x=limit((e.clientX-X)*2/S,1);
  const y=limit((e.clientY-Y)*2/S,1);
  if(typeof hold==='object'&&hold!==null&&e.pointerId!==hold)return;
  const down=e.pointerId===hold;
+ if(lastPointer && (down||e.type==='pointermove')){
+  const gain=down?2.8:1.55;
+  dragX=limit(dragX-gain*(x-lastPointer.x),1);
+  dragZ=limit(dragZ+gain*(y-lastPointer.y),1);
+ }
  if(down && lastPointer){
   kick+=min(.36,Math.hypot(x-lastPointer.x,y-lastPointer.y)*.85);
   vx=limit(vx+(x-lastPointer.x)*1.5,2.4);
@@ -390,7 +395,7 @@ function lean(e){
  dy=down?y:y*.48;
  lastPointer={x,y};
 }
-function relax(){dx=dy=0;lastPointer=null}
+function relax(){dx=dy=0;lastPointer=null;dragX=dragZ=0}
 addEventListener('pointermove',lean);
 addEventListener('pointerdown',lean);
 function pointerEnd(e){

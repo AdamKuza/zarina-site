@@ -14,6 +14,27 @@ function setupTilt(){
   note.textContent=message;note.style.opacity=1;
   timer=setTimeout(()=>note.style.opacity=0,3100);
  }
+ // Linear acceleration excludes gravity. Fall back to the high-frequency
+ // part of the raw accelerometer when a browser only supplies that channel.
+ let raw=null,stamp=-Infinity,force=[0,0,0];
+ function accelerate(e){
+  if(!enabled||reduce||document.hidden)return;
+  const valid=a=>a&&[a.x,a.y,a.z].every(Number.isFinite);
+  let a=e.acceleration;
+  const now=performance.now();
+  if(!valid(a)){
+   a=e.accelerationIncludingGravity;
+   if(!valid(a))return;
+   if(!raw||now-stamp>250)raw=[a.x,a.y,a.z];
+   const k=1-exp(-min(100,now-stamp)/115);
+   const v=[a.x,a.y,a.z].map((x,i)=>x-(raw[i]+=k*(x-raw[i])));
+   a={x:v[0],y:v[1],z:v[2]};
+  }
+  stamp=now;
+  const angle=(window.screen?.orientation?.angle??window.orientation??0)*RAD;
+  const scale=-clamp((Math.hypot(a.x,a.y,a.z)-.65)/3)/15;
+  force=[a.x*cos(angle)-a.y*sin(angle),a.x*sin(angle)+a.y*cos(angle),a.z].map(x=>limit(x*scale,1.4));
+ }
  function read(e){
   if(!enabled||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return;
   const [x,y,z]=vertical(e.beta,e.gamma,window.screen?.orientation?.angle??window.orientation??0);
@@ -26,6 +47,7 @@ function setupTilt(){
   }
  }
  function stop(){
+  raw=null;stamp=-Infinity;removeEventListener("devicemotion",accelerate);
   enabled=received=false;roll=pitch=0;
   clearTimeout(timeout);
   removeEventListener('deviceorientation',read);
@@ -40,11 +62,17 @@ function setupTilt(){
   button.disabled=true;
   try{
    // WebKit requires this call directly in the button's activation handler.
-   if(typeof Sensor.requestPermission==='function' && await Sensor.requestPermission()!=='granted')return fail();
+   const orientation=Sensor.requestPermission?.();
+   // Ask for both while the same user gesture is still active on iOS.
+   let motionAccess;
+   try{motionAccess=window.DeviceMotionEvent?.requestPermission?.().catch(()=>'denied')}catch{motionAccess='denied'}
+   if(orientation&&await orientation!=='granted')return fail();
+   const allowed=await motionAccess!=='denied';
    if(useFrames)return;
    enabled=true;
    button.setAttribute('aria-pressed','true');
    addEventListener('deviceorientation',read);
+   if(allowed)addEventListener('devicemotion',accelerate);
    timeout=setTimeout(fail,4000);
   }catch{fail()}
   finally{button.disabled=false}
@@ -52,6 +80,7 @@ function setupTilt(){
  return {
   ready(){button.hidden=!Sensor||!(navigator.maxTouchPoints||window.orientation!==undefined)},
   disable(){stop();button.hidden=true},
+  get force(){return enabled&&performance.now()-stamp<105?force:null},
   get roll(){return roll},
   get pitch(){return received?pitch:null}
  };
@@ -102,8 +131,11 @@ function makeLiquid(){
    return [cy*u+sy*w,cp*v+sp*z,cy*w-sy*u];
   }
   const view=[rotate(1,0,0),rotate(0,1,0),rotate(0,0,1)];
-  const target=gravity.roll-pose.sx+.43*roll;
-  const aim=gravity.pitch===null?pitch-pose.sz:gravity.pitch;
+  const force=gravity.force;
+  const ax=force?.[0]||0,ay=force?.[1]||0,az=force?.[2]||0;
+  const side=ax*cos(gravity.roll)-ay*sin(gravity.roll);
+  const target=-.52*side-.31*dragX+gravity.roll-pose.sx+.43*roll;
+  const aim=(gravity.pitch===null?pitch-pose.sz:gravity.pitch)-.44*az-.28*dragZ;
   const steps=max(1,Math.ceil(dt*120)),h=dt/steps;
   for(let j=0;j<steps;j++){
    const gap=target-angle;
@@ -117,7 +149,14 @@ function makeLiquid(){
   const level=height(basis[1],f);
   const surge=limit((f-amount)/max(.001,dt),.55);
   amount=f;
-  const state={view,basis,level,surge,reset,omega,speed};
+  // Project inertial forces into the instantaneous free-surface frame.
+  const along=ax*sa+ay*ca;
+  const fx=limit(ax*ca-ay*sa+dragX-.115*omega,1.5);
+  const fz=limit(az*ce-along*se+dragZ-.115*speed,1.5);
+  const lift=limit(along*ce+az*se,1.5);
+  const shock=motion*clamp((Math.hypot(fx,fz,lift)-.16)*1.45);
+  dragX*=exp(-dt*13);dragZ*=exp(-dt*13);
+  const state={view,basis,level,surge,reset,omega,speed,fx,fz,lift,shock};
   reset=false;
   return state;
  }
