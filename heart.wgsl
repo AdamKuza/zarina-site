@@ -1,3 +1,19 @@
+struct Pigment {
+ tint: vec3f,
+ deep: vec3f,
+ crest: vec3f,
+ trough: vec3f,
+ shine: vec3f,
+ pool: vec3f,
+ absorption: vec3f,
+ sun: vec3f,
+ shaft: vec3f,
+ bubble: vec3f,
+ edge: vec3f,
+ rim: vec3f,
+ dry: vec3f,
+ band: vec3f,
+}
 // Both bases take coordinates into object space. 'water' has its Y axis
 // along the inertial up vector, independent of the animated glass.
 struct Scene {
@@ -9,6 +25,13 @@ struct Scene {
  light: vec4f, // pulse, fire, remaining spray lifetime
  force: vec4f, // lateral, depth, vertical, shock
  ink: vec4f, // advection step, clear, injecting, simulation active
+ calm: Pigment,
+ charged: Pigment,
+ core: vec3f,
+ plumeLight: vec3f,
+ plumeEdge: vec3f,
+ thread: vec3f,
+ halo: vec3f,
 }
 struct Bodies {
  gas: array<vec4f,BUBBLE_COUNT>,
@@ -25,9 +48,6 @@ struct Bodies {
 @group(0) @binding(6) var<uniform> bodies:Bodies;
 
 const thick=WALL_WIDTH;
-const aqua=vec3f(.022,.82,1.);
-const fire=vec3f(1.,.112,.032);
-const gold=vec3f(1.,.51,.062);
 fn sat(x:f32)->f32{return clamp(x,0.,1.);}
 fn sq(x:f32)->f32{return x*x;}
 fn fifth(x:f32)->f32{return x*x*x*x*x;}
@@ -282,7 +302,7 @@ fn studio(v:vec3f)->vec3f{
  var hotSpot=0.;
  if(s.light.y>0.){hotSpot=bell(d.y,.56+.09*sin(s.fluid.z*6.+d.x*13.),.18)*s.light.y;}
  return vec3f(1.,.999,1.)*(key*1.35+soft*.21+side*.79+lower*.26+strip*1.1+top*.94)+
-    vec3f(.41,.69,.79)*(.33*sat(d.y)+.11*sat(-d.x))+gold*hotSpot*.57;
+    vec3f(.41,.69,.79)*(.33*sat(d.y)+.11*sat(-d.x))+s.charged.sun*hotSpot*.57;
 }
 // Transport a suspended pigment in gravity coordinates. Red stores opacity,
 // green tracks successive pulses of brighter dye inside the darker cloud.
@@ -396,20 +416,20 @@ fn cloud(base:vec3f,p:vec3f,ray:vec3f,len:f32)->vec3f{
   let heat=sample.y/(d+.008);
   let glow=smoothstep(.25,.78,heat);
   let soft=1.-smoothstep(.0,.047,d);
-  let ruby=mix(vec3f(.36,.001,.036),vec3f(1.38,.025,.061),glow);
-  let scarlet=mix(ruby,vec3f(1.48,.10,.21),soft*.72);
+  let plumeColor=mix(s.core,s.plumeLight,glow);
+  let veil=mix(plumeColor,s.plumeEdge,soft*.72);
   let thread=.73*bell(heat,.36,.069)+.73*bell(d,.095,.019);
-  total+=trans*alpha*(scarlet+thread*vec3f(1.16,.294,.237));
+  total+=trans*alpha*(veil+thread*s.thread);
   trans*=1.-alpha;
  }
  let rim=trans*trans*(1.-trans);
- return mix(base,base*trans*sqrt(trans)+total+vec3f(1.47,.15,.49)*rim,amount*(1.-smoothstep(.72,1.,s.fluid.y)));
+ return mix(base,base*trans*sqrt(trans)+total+s.halo*rim,amount*(1.-smoothstep(.72,1.,s.fluid.y)));
 }
 fn colorGlass(p:vec3f,d:vec3f,hot:f32)->vec3f{
  let v=d*s.view;
  let h=.62+.46*v.y+.26*p.y;
- let tint=mix(aqua,fire,hot);
- let deep=mix(vec3f(.002,.026,.172),vec3f(.23,.001,.038),hot);
+ let tint=mix(s.calm.tint,s.charged.tint,hot);
+ let deep=mix(s.calm.deep,s.charged.deep,hot);
  let blend=.94*smoothstep(.72,1.31,h)+.8*(1.-smoothstep(.19,.62,h));
  return mix(deep,tint,blend);
 }
@@ -430,7 +450,7 @@ fn through(b:vec3f,w:vec3f,depthAtExit:f32)->vec3f{
  let wo=safe(wb,-normal(b+wb*(thick/max(.44,dot(wb,nb)))),1.49);
  let reflected=reflect(w,nb);
  let pigment=dye(b);
- let tint=mix(aqua,fire,pigment);
+ let tint=mix(s.calm.tint,s.charged.tint,pigment);
  let rim=1.-smoothstep(.01,.82,ci);
  var back=colorGlass(b,wo,pigment*smoothstep(-.31,-.02,-depthAtExit))*.80+studio(wo)*.14+studio(reflected)*(.18+.43*rim);
  let c=dot(b,normalize(vec3f(.44,-.7,.3)))+.15*wo.x;
@@ -439,7 +459,7 @@ fn through(b:vec3f,w:vec3f,depthAtExit:f32)->vec3f{
  let ribbon=right.y-.3*right.x+.36*b.x;
  let depth=.38+.25*cos(3.77*b.x-2.2*b.y+s.fluid.z*.25);
  let clear=1.-smoothstep(-.17,.23,depthAtExit);
- back+=tint*vec3f(.4,.68,.94)*(.47*depth+.45*clear+.72*bell(ribbon,-.25,.25)*rim+.17*bell(ribbon,.63,.033));
+ back+=tint*mix(s.calm.band,s.charged.band,pigment)*(.47*depth+.45*clear+.72*bell(ribbon,-.25,.25)*rim+.17*bell(ribbon,.63,.033));
  back+=tint*(.18*bell(ribbon,.67,.085)+.21*bell(ci,.52,.057));
  return back;
 }
@@ -463,7 +483,7 @@ fn air(base:vec3f,a:vec3f,w:vec3f,len:f32,hot:f32)->vec3f{
  let dark=bell(k,.57,.17);
  let hi=pow(sat(dot(n,vec3f(-.44,.58,.684))),26.);
  let glint=bell(k,.51,.092)*smoothstep(.35,.8,-n.y);
- let tint=mix(aqua,vec3f(1.,.47,.24),hot);
+ let tint=mix(s.calm.bubble,s.charged.bubble,hot);
  var color=base*(.96-.61*dark)+tint*(.55*bell(k,.22,.21)+.53*bell(k,.82,.22)*max(-n.y,0.));
  color+=1.36*hi+glint+bell(k,.2,.24)+.28*studio(reflect(w,norm));
  return mix(base,color,.97-.56*sat(near));
@@ -505,7 +525,7 @@ fn spray(base:vec3f,a:vec3f,w:vec3f,len:f32)->vec3f{
  }
  if(near>=len){return base;}
  let n=norm*s.view;
- let gem=mix(aqua,fire,dye(a+near*w));
+ let gem=mix(s.calm.tint,s.charged.tint,dye(a+near*w));
  return gem*(.85-.42*n.y)+studio(reflect(w,norm))*.70+.51*sq(1.-abs(n.z))+.61*pow(sat(dot(n,normalize(vec3f(-.4,.53,.73)))),12.);
 }
 // Project light bands with the local water slope. Under the moving surface,
@@ -543,11 +563,11 @@ fn filled(a:vec3f,w:vec3f,len:f32,facing:f32)->vec3f{
   let reflected=reflect(w,n);
   let fres=fifth(1.-abs(dot(n,w)));
   let hot=dye(p);
-  let bright=mix(vec3f(.008,.66,.97),vec3f(.99,.058,.099),hot);
+  let bright=mix(s.calm.crest,s.charged.crest,hot);
   liquid=select(k,len-k,enters);
   if(enters){
    let ray=safe(w,n,.75);
-   let base=mix(vec3f(0.,.052,.31),vec3f(.24,.001,.04),hot);
+   let base=mix(s.calm.trough,s.charged.trough,hot);
    let r=reflected*s.view;
    let lum=.47+dot(reflected,normalize(vec3f(-.6,.7,-.83)))*.32+.17*r.x;
    let left=dot(p,s.view[2]);
@@ -567,18 +587,18 @@ fn filled(a:vec3f,w:vec3f,len:f32,facing:f32)->vec3f{
   }
  }
  let hot=dissolved();
- let shine=mix(vec3f(.012,.87,.96),vec3f(1.,.048,.024),hot);
+ let shine=mix(s.calm.shine,s.charged.shine,hot);
  if(liquid>0.&&!enters){
-  let ink=mix(vec3f(.005,.051,.43),vec3f(.24,.001,.05),hot);
-  let absorb=exp(-liquid*mix(vec3f(5.,2.8,1.53),vec3f(2.31,7.5,5.7),hot));
+  let ink=mix(s.calm.pool,s.charged.pool,hot);
+  let absorb=exp(-liquid*mix(s.calm.absorption,s.charged.absorption,hot));
   let fall=1.-smoothstep(-.75,-.10,a.y);
   let caustic=bell(a.y,-.57,.14)*(.43+.4*sin(6.*a.x+5.*a.z))+bell(a.y,-.68,.041)*1.1;
   let glow=sat(.49*fall+.13+.4*sat(1.-liquid)+.23*sin(4.2*a.x-2.23*a.y));
   let radiance=mix(ink,shine,glow);
-  t=t*absorb+radiance*(1.-absorb)*1.16+mix(aqua,gold,hot)*(.54*caustic+caustics(end));
+  t=t*absorb+radiance*(1.-absorb)*1.16+mix(s.calm.sun,s.charged.sun,hot)*(.54*caustic+caustics(end));
   let local=w*s.view;
   let beam=dot(a,vec3f(1.,-.7,-.3))+.65*local.x;
-  let color=mix(vec3f(.003,.67,1.),vec3f(.82,.011,.077),hot);
+  let color=mix(s.calm.shaft,s.charged.shaft,hot);
   t+=color*(.18*bell(beam,.28,.25)+.14*bell(beam,-.85,.28));
   let pool=bell(a.y+.29*a.x*a.x,-.415,.27);
   let streak=.54*bell(beam,-.71,.085)+.3*bell(beam+.19*a.y,-.85,.032);
@@ -588,7 +608,7 @@ fn filled(a:vec3f,w:vec3f,len:f32,facing:f32)->vec3f{
   t=cloud(t,a,w,liquid);
   if(facing>.54){t=mix(t,air(t,a,w,liquid,hot),smoothstep(.54,.87,facing));}
  }else if(!enters){
-  t+=vec3f(.0,.075,.22)*bell(a.x,-.14,.55);
+  t+=s.calm.dry*bell(a.x,-.14,.55);
  }
  let line=min(abs(z),abs(b));
  let edge=1.-smoothstep(.0005,.010,line);
@@ -622,10 +642,10 @@ fn optic(p:vec3f,rd:vec3f,n:vec3f)->vec3f{
  let transmit=1.-smoothstep(.942,1.005,sin2);
  let innerR=reflect(glass,i);
  let hot=dye(p)*smoothstep(-.31,-.02,-water(p));
- let ice=mix(aqua,fire,hot*.95);
+ let ice=mix(s.calm.tint,s.charged.tint,hot*.95);
  let reflection=studio(innerR);
  var col=colorGlass(p,innerR,hot)*.42+ice*.09+reflection*.66;
- let bright=mix(vec3f(.58,.93,1.),vec3f(1.,.76,.66),hot*.91);
+ let bright=mix(s.calm.edge,s.charged.edge,hot*.91);
  if(dot(w,w)>.5&&transmit>0.){
   var bodyColor:vec3f;
   if(inward){
@@ -640,7 +660,7 @@ fn optic(p:vec3f,rd:vec3f,n:vec3f)->vec3f{
  let n2=i*s.view;
  let dark=bell(glassAngle,1.048,.095);
  let spot=smoothstep(.18,.69,dot(n2,vec3f(-.49,.47,.12)));
- let rimLight=mix(vec3f(.54,.91,1.),vec3f(1.,.79,.64),hot);
+ let rimLight=mix(s.calm.rim,s.charged.rim,hot);
  let shell=1.-smoothstep(.18,.72,ci);
  col=mix(col,col*.44+ice*.20,shell);
  col*=1.-.52*dark;
