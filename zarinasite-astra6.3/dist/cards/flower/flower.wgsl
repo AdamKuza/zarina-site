@@ -21,6 +21,44 @@ struct Petal {
   @location(2) layer:f32,
   @location(3) seed:f32
 }
+// Plant coordinates stay upright while the flower nods toward the viewer.
+fn stalk(v:f32)->vec3f {
+  let bend=.093*sin(v*5.7)+.031*sin(frame.t*1.14)*v;
+  return vec3f(bend,-.85+1.12*v,-.065+.065*v);
+}
+fn branch(v:f32)->vec3f {
+  return stalk(.54)+vec3f(.607*v,.225*v+.092*sin(v*3.14159)+.021*v*sin(frame.t*1.3),-.12*v);
+}
+fn plant(i:i32,u:f32,v:f32,seed:f32)->vec3f {
+  let pi=3.14159265;
+  let arc=max(.00001,sin(pi*v));
+  let theta=u*pi;
+  let wave=sin(frame.t*1.38+seed*6.);
+  if(i==15 || i==16){
+    let axis=select(stalk(v),branch(v),i==16);
+    let radius=select(.029-.009*v,.016-.006*v,i==16);
+    let tangent=normalize(branch(min(1.,v+.01))-branch(max(0.,v-.01)));
+    let across=select(vec3f(1.,0.,0.),normalize(vec3f(-tangent.y,tangent.x,0.)),i==16);
+    return axis+radius*(across*cos(theta)+vec3f(0.,0.,sin(theta)));
+  }
+  if(i==17){
+    let r=.096*pow(arc,.69)*(1.23-.51*v)*(1.+.037*cos(theta*6.));
+    let axis=normalize(vec3f(.72,.64+.12*wave,0.));
+    return branch(1.)+axis*.226*v+r*vec3f(-axis.y*cos(theta),axis.x*cos(theta),sin(theta));
+  }
+  let calyx=i>=34;
+  let lower=i>=26 && !calyx;
+  let base=select(select(stalk(.53),stalk(.065),lower),stalk(.987),calyx);
+  let angle=f32(i)*2.39996+.32*frame.turn+.064*wave;
+  let along=vec3f(cos(angle),0.,sin(angle));
+  let across=vec3f(-along.z,0.,along.x);
+  let span=select(.39+.28*seed,.245,calyx);
+  let width=select(.062+.035*seed,.049,calyx)*pow(arc,.84);
+  var rise=(.26*seed+.034*wave)*v+.126*arc-.08*v*v;
+  if(calyx){rise=.115*arc-.02*v-.19*smoothstep(.04,.53,frame.progress)*v;}
+  let fold=(u*u*.038+.008*cos(u*6.))*arc;
+  return base+along*span*v+across*(width*u+.035*arc*wave)+vec3f(0.,rise+fold,0.);
+}
 @vertex fn shape(@location(0) grid:vec2f,@builtin(instance_index) index:u32)->Petal {
   let pi=3.14159265;
   var position:vec3f;
@@ -36,6 +74,12 @@ struct Petal {
   var u=grid.x;
   var v=grid.y;
   uv=grid;
+  if(i>=15){
+    let pos=plant(i,u,v,seed);
+    let xy=(pos.xy/(1.-pos.z*.094)-vec2f(0.,.18))/1.12;
+    let material=select(select(4.,5.,i==17),6.,i>=18);
+    return Petal(vec4f(xy.x,-xy.y,.5-.25*pos.z,1.),pos,uv,material,seed);
+  }
   var breath=sin(frame.t*1.1+seed*6.);
   var a=1.04719755*f32(i)+1.85+frame.turn;
   // Tips peel away first. Alternate petals follow as the base relaxes.
@@ -76,8 +120,10 @@ struct Petal {
     position=vec3f(reach*cos(theta)+u*thickness,
       (.45+.14*seed)*v*spread,reach*sin(theta));
   }
-  let xy=project(position);
-  let z=position.z*cos(frame.view)+position.y*sin(frame.view);
+  var pos=stalk(1.)+.736*vec3f(position.x,position.y*cos(frame.view)-position.z*sin(frame.view),
+    position.z*cos(frame.view)+position.y*sin(frame.view));
+  let z=pos.z;
+  let xy=(pos.xy/(1.-z*.094)-vec2f(0.,.18))/1.12;
   return Petal(vec4f(xy.x,-xy.y,.5-.25*z,1.),position,uv,layer,seed);
 
 }
@@ -136,6 +182,21 @@ fn noise(p:vec2f)->f32 {
   col*=.81+.19*smoothstep(.0,1.5,layer);
   var sweep=exp(-85.*pow(abs(v-2.1*frame.progress+.62),2.));
   col+=vec3f(.14,.28,.36)*sweep*(.35+silk);
+  if(layer>3.5){
+    let veinGlow=exp(-48.*abs(u));
+    let sheen=.32+.56*abs(dot(n,normalize(vec3f(-.51,.74,.39))));
+    let leaf=mix(vec3f(.012,.205,.185),vec3f(.29,.72,.28),.25+.68*v);
+    let veins=pow(.5+.5*cos(84.*v-11.*abs(u)),10.);
+    var green=leaf*sheen*(.84+.21*energy+.23*silk+.12*veins);
+    green+=vec3f(.25,.73,.68)*(.58*rim+.38*veinGlow+.23*fres);
+    green+=vec3f(.03,.24,.37)*energy*max(0.,position.y+.54);
+    if(layer<4.5){green=vec3f(.21,.59,.28)*(.36+sheen)+vec3f(.06,.25,.24)*fres;}
+    if(abs(layer-5.)<.5){
+      let cover=smoothstep(.18,.26,v-.12*cos(u*18.85));
+      green=mix(green,mix(vec3f(.30,.72,.91),vec3f(.95,1.,1.),.2+.65*energy+.15*silk)+vec3f(.05,.29,.45)*pow(.5+.5*cos(u*18.85),9.),cover);
+    }
+    return vec4f(green,1.);
+  }
   if(layer>2.5){
     return vec4f(mix(vec3f(1.,.88,.41),vec3f(1.,.49,.045),smoothstep(.77,.85,uv.y))+
       vec3f(.12,.25,.16)*exp(-9.*uv.x*uv.x),1.);
@@ -165,7 +226,7 @@ fn glow(p:vec2f,m:f32)->vec3f {
   var flash=.57*exp(-48.*(frame.progress-.71)*(frame.progress-.71));
   var wave=.5+.5*sin(frame.t*.71);
   var bright=.11+.06*wave+dawn*.76+flash*.38;
-  var water=frame.center-mix(.086,.755,smoothstep(.0,1.,frame.progress));
+  var water=frame.center-.832;
   var depth=water-q.y;
   var c=vec3f(.001,.011,.042);
   var a=atan2(q.x,max(2.1,frame.size.y*.5/frame.unit+.44)-q.y);
@@ -208,7 +269,7 @@ fn glow(p:vec2f,m:f32)->vec3f {
     c+=shine*(.34+.37*bright)*smoothstep(0.,.16,.5-max(abs(uv.x-.5),abs(uv.y-.5)))*
        (1.-.69*flower.a);
   }
-  var heart=length(p-vec2f(0.,.148));
+  var heart=length(p-stalk(1.).xy+vec2f(0.,.105));
   c+=vec3f(.9,.95,1.)*.21*exp(-7.*heart)*(dawn+.52*flash);
   c+=vec3f(.21,.6,1.)*flash*exp(-2.5*heart);
   c+=vec3f(.23,.61,.86)*exp(-length(p-vec2f(0.,1.15))*10.)*(1.-dawn)*(.28+wave*.36);
@@ -248,7 +309,7 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
     var life=clamp((frame.progress-.38-.19*x)*2.45,0.,1.);
     var a=y*6.283+life*.84;
     p=vec2f(cos(a),sin(a)*.67)*life*(.61+z*1.28);
-    p.y+=frame.center+.27+.54*life;
+    p.y+=frame.center+.46+.54*life;
     radius=.018+x*.022;
     opacity=.78*sin(life*3.14159);
     kind=1.;
@@ -257,7 +318,7 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
     var a=i*2.39996+frame.turn+.04*sin(frame.t*1.6+i);
     var r=.065+.135*x;
     var stamen=vec3f(r*cos(a),.28+.07*z+.018*sin(2.*frame.t+i),r*sin(a));
-    p=project(stamen).xy*1.12+vec2f(0.,frame.center+.18);
+    p=(project(stamen)*1.12+vec2f(0.,.18))*.736+stalk(1.).xy+vec2f(0.,frame.center);
     blue=vec3f(1.,.79,.41);
     radius=.012+.027*z;
     opacity=(.08+.21*pulse)*smoothstep(.72,.97,frame.progress);

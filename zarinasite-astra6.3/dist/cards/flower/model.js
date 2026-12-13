@@ -1,15 +1,15 @@
 export function scene(w,h,t,progress,look=0) {
   const opening=progress*progress*(3-2*progress);
-  const unit=Math.min(w*.469,h*.336);
+  const unit=Math.min(w*.498,h*.323);
   return {
     size:[w,h],unit,t,progress,
     view:.14+.84*opening+.021*Math.sin(t*.83),
     turn:.14*Math.sin(t*.41)+.55*opening+.17*Math.sin(opening*Math.PI)+look*.28,
-    center:(-.104+.266*opening+.009*Math.sin(1.48*t))
+    center:(.205+.022*opening+.009*Math.sin(1.48*t))
   };
 }
 
-export const petals=15;
+export const petals=40;
 export function mesh(){
   const columns=26, rows=64;
   const vertices=[], indices=[];
