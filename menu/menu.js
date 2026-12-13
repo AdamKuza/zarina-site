@@ -1,3 +1,4 @@
+import { enableTilt } from './tilt.js';
 import { recipient, cards } from '../catalog.js';
 
 document.querySelector('h1').textContent = recipient;
@@ -11,4 +12,5 @@ for (const { id, title, cover } of cards) {
   link.querySelector('img').src = link.href + cover;
   link.querySelector('span').textContent = title;
   list.append(link);
+  enableTilt(link);
 }
