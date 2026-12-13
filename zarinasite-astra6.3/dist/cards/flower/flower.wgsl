@@ -1,5 +1,6 @@
-@group(0) @binding(5) var shore:texture_2d<f32>;
-struct Frame { t:f32, progress:f32, turn:f32, view:f32, unit:f32, center:f32, size:vec2f }
+@group(0) @binding(5) var woods:texture_2d<f32>;
+@group(0) @binding(10) var reflection:texture_2d<f32>;
+struct Frame { t:f32, progress:f32, turn:f32, view:f32, unit:f32, center:f32, size:vec2f, impulse:f32 }
 @group(0) @binding(0) var<uniform> frame:Frame;
 @group(0) @binding(1) var petals:texture_2d<f32>;
 @group(0) @binding(2) var linearSampler:sampler;
@@ -23,8 +24,9 @@ struct Petal {
   @location(3) seed:f32
 }
 // Plant coordinates stay upright while the flower nods toward the viewer.
+const waterLevel=-.83;
 fn stalk(v:f32)->vec3f {
-  let bend=.093*sin(v*5.7)+.031*sin(frame.t*1.14)*v;
+  let bend=.093*sin(v*5.7)+.031*sin(frame.t*1.14)*v+.022*sin(2.42*frame.t+.9*frame.turn)*(1.-v);
   return vec3f(bend,-.85+1.12*v,-.065+.065*v);
 }
 fn branch(v:f32)->vec3f {
@@ -56,6 +58,9 @@ fn plant(i:i32,u:f32,v:f32,seed:f32)->vec3f {
   let span=select(.39+.28*seed,.245,calyx);
   let width=select(.062+.035*seed,.049,calyx)*pow(arc,.84);
   var rise=(.26*seed+.034*wave)*v+.126*arc-.08*v*v;
+  if(lower){
+    rise=(.115*seed+.053*wave)*v+.146*arc-.108*v*v;
+  }
   if(calyx){rise=.115*arc-.02*v-.19*smoothstep(.04,.53,frame.progress)*v;}
   let fold=(u*u*.038+.008*cos(u*6.))*arc;
   return base+along*span*v+across*(width*u+.035*arc*wave)+vec3f(0.,rise+fold,0.);
@@ -67,7 +72,8 @@ fn plant(i:i32,u:f32,v:f32,seed:f32)->vec3f {
   var seed:f32;
   var uv:vec2f;
 
-  var i=i32(index);
+  let mirrored=index>=40u;
+  let i=i32(index%40u);
   // Each blade stays inside its own sixty-degree sector throughout the motion.
   var row=i%2;
   layer=f32(row)+1.;
@@ -77,7 +83,10 @@ fn plant(i:i32,u:f32,v:f32,seed:f32)->vec3f {
   uv=grid;
   if(i>=15){
     let pos=plant(i,u,v,seed);
-    let xy=(pos.xy/(1.-pos.z*.094)-vec2f(0.,.18))/1.12;
+    let nearWater=1.-smoothstep(-.73,-.19,pos.y);
+    let slope=select(-.207,.207,mirrored);
+    let projY=(pos.y+slope*(pos.z+.065)-waterLevel*.094*pos.z)/(1.-pos.z*.094);
+    let xy=(vec2f(pos.x/(1.-pos.z*.094),mix(pos.y/(1.-pos.z*.094),projY,nearWater))-vec2f(0.,.18))/1.12;
     let material=select(select(4.,5.,i==17),6.,i>=18);
     return Petal(vec4f(xy.x,-xy.y,.5-.25*pos.z,1.),pos,uv,material,seed);
   }
@@ -123,6 +132,7 @@ fn plant(i:i32,u:f32,v:f32,seed:f32)->vec3f {
   }
   var pos=stalk(1.)+.736*vec3f(position.x,position.y*cos(frame.view)-position.z*sin(frame.view),
     position.z*cos(frame.view)+position.y*sin(frame.view));
+  if(mirrored){pos.y+=.21*pos.z;}
   let z=pos.z;
   let xy=(pos.xy/(1.-z*.094)-vec2f(0.,.18))/1.12;
   return Petal(vec4f(xy.x,-xy.y,.5-.25*z,1.),position,uv,layer,seed);
@@ -184,6 +194,7 @@ fn noise(p:vec2f)->f32 {
   var sweep=exp(-85.*pow(abs(v-2.1*frame.progress+.62),2.));
   col+=vec3f(.14,.28,.36)*sweep*(.35+silk);
   if(layer>3.5){
+    if(position.y<waterLevel){discard;}
     let veinGlow=exp(-48.*abs(u));
     let sheen=.32+.56*abs(dot(n,normalize(vec3f(-.51,.74,.39))));
     let leaf=mix(vec3f(.012,.205,.185),vec3f(.29,.72,.28),.25+.68*v);
@@ -227,7 +238,7 @@ fn glow(p:vec2f,m:f32)->vec3f {
   var flash=.57*exp(-48.*(frame.progress-.71)*(frame.progress-.71));
   var wave=.5+.5*sin(frame.t*.71);
   var bright=.11+.06*wave+dawn*.76+flash*.38;
-  // The shoreline and its reflection share one softly focused panorama.
+  // The tree pass draws real and mirrored geometry into a depth-tested target.
   let aspect=frame.size.x/frame.size.y;
   let screenUV=pixel.xy/frame.size;
   let horizon=.49;
@@ -237,47 +248,51 @@ fn glow(p:vec2f,m:f32)->vec3f {
   let moonX=min(.29*aspect,.52);
   let moonRadius=clamp(.065*aspect,.029,.046);
   let m=log2(f32(textureDimensions(petals,0).x)/512.);
-  let depth=frame.center-.832-q.y;
-  let r=length(vec2f(q.x+.052,depth*4.6));
-  let wake=r-2.85*max(0.,frame.progress-.42);
-  let pulse=exp(-430.*wake*wake)*sin(3.14159*smoothstep(.42,1.,frame.progress));
-  let waves=cos(34.*r-3.1*frame.t)*exp(-1.9*r);
-  var offset=vec2f(0.);
-  var slope=0.;
-  if(distanceY>0.){
-    let z=distanceY+.065;
-    let surface=vec2f(lakeUV.x*3.9/z,9./z);
-    let waveA=fb(surface+vec2f(.17,-.72)*frame.t)-.5;
-    let waveB=fb(surface*2.7+vec2f(-.29,.89)*frame.t)-.5;
-    slope=waveA+.39*waveB;
-    offset=vec2f(waveB*.017,slope*.082)*sqrt(distanceWater)+vec2f(0.,waves*.008+pulse*.004);
+  let depth=frame.center+waterLevel-q.y;
+  let z=(depth-.207*.065)/max(.01,.207+.094*depth);
+  let contactXZ=vec2f(q.x*(1.-.094*z),z);
+  let waterUV=contactXZ*.25+.5;
+  var gradient=vec2f(0.);
+  if(distanceY>0. && all(abs(contactXZ)<vec2f(2.))){
+    gradient=textureSampleLevel(surface,linearSampler,waterUV,0.).ba;
   }
+  let offset=.009*tanh(gradient*vec2f(385.,740.));
   let mirror=vec2f(lakeUV.x,abs(distanceY))+offset;
-  let uvShore=vec2f(.5+mirror.x/max(1.98,aspect*1.01),.989-mirror.y*1.96);
-  var c=textureSampleLevel(shore,linearSampler,uvShore,0.).rgb;
-  c*=vec3f(.7,.82,1.)*(.72+.21*dawn);
+  let altitude=mirror.y;
+  let clouds=fb(mirror*vec2f(3.,21.)+vec2f(frame.t*.009,0.))*.65+fb(mirror*vec2f(7.,47.))*.35;
+  let haze=exp(-altitude*6.);
+  var c=vec3f(.002,.012,.074)+vec3f(.20,.44,.67)*haze+
+        vec3f(.042,.059,.145)*clouds*(1.-smoothstep(.05,.52,altitude));
+  let ridge=.091+.036*sin(mirror.x*10.)+.047*fb(vec2f(mirror.x*17.,3.));
+  c=mix(c,vec3f(.067,.153,.29)+.15*haze,1.-smoothstep(ridge-.012,ridge+.013,altitude));
+  c*=.81+.22*dawn;
   let lunar=mirror-vec2f(moonX,.321);
   let d=length(lunar);
   let halo=exp(-d*10.);
   let moon=1.-smoothstep(moonRadius-.009,moonRadius+.009,d);
   c+=vec3f(.18,.4,.68)*halo+vec3f(.19,.28,.36)*exp(-d*26.);
   c+=vec3f(.52,.56,.54)*moon*(.88+.12*fb(lunar*74.));
+  let treeUV=screenUV+offset/vec2f(aspect,1.);
+  let blur=vec2f(1./aspect,1.)*mix(.0019,.00084,smoothstep(.22,.47,abs(screenUV.x-.5)));
+  let canopy=(textureSampleLevel(woods,linearSampler,treeUV,0.)*2.+
+    textureSampleLevel(woods,linearSampler,treeUV+blur,0.)+
+    textureSampleLevel(woods,linearSampler,treeUV-blur,0.)+
+    textureSampleLevel(woods,linearSampler,treeUV+vec2f(blur.x,-blur.y),0.)+
+    textureSampleLevel(woods,linearSampler,treeUV+vec2f(-blur.x,blur.y),0.))/6.;
+  c=c*(1.-canopy.a)+canopy.rgb*(.94+.23*dawn);
   let mist=fb(vec2f(mirror.x*4.+frame.t*.026,mirror.y*29.));
-  c+=vec3f(.105,.21,.33)*exp(-abs(distanceY)*44.)*(.21+mist);
+  c+=vec3f(.093,.215,.37)*exp(-abs(distanceY)*52.)*(.25+mist);
   if(distanceY>0.){
-    c*=vec3f(.60,.71,.83)*(1.-.52*smoothstep(.16,.54,distanceWater));
-    let path=exp(-abs(lunar.x)*25.)*smoothstep(.0,.13,distanceWater);
-    c+=vec3f(.46,.76,1.)*path*(.06+smoothstep(.24,.57,slope)*.63);
-    c+=vec3f(.052,.15,.25)*(.6+slope)*exp(-distanceWater*3.);
-    c+=vec3f(.05,.35,.64)*(.43+bright)*exp(-1.95*r)*(.69+slope);
-    let crest=pow(max(0.,cos(34.*r-3.1*frame.t)),10.)*exp(-1.82*r);
-    c+=vec3f(.19,.62,1.)*(crest*.53+pulse*.63)*(.76+slope);
-    if(depth>0.){
-      let reflected=vec2f(q.x+offset.x*4.,depth+offset.y*1.9-.832-.18);
+    c*=vec3f(.75,.82,.91)*(1.-.19*smoothstep(.16,.54,distanceWater));
+    let r=length(contactXZ);
+    c+=vec3f(.04,.25,.49)*(.42+bright)*exp(-1.85*r);
+    c+=vec3f(.26,.64,.95)*(1.-exp(-length(gradient)*462.))*(.56+.44*bright);
+    if(depth>-.14){
+      let reflected=vec2f(q.x,depth+waterLevel-.18)+offset*frame.size.y/frame.unit;
       let reflectedUV=reflected/2.24+.5;
       if(all(abs(reflected)<vec2f(1.12))){
-        let image=textureSampleLevel(petals,linearSampler,reflectedUV,m+1.35+depth*1.5);
-        c=mix(c,image.rgb,.58*image.a*exp(-depth*1.58));
+        let image=textureSampleLevel(reflection,linearSampler,reflectedUV,0.);
+        c=mix(c,image.rgb*vec3f(.73,.85,.98),.88*image.a);
       }
     }
   }
