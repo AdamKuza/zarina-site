@@ -1,4 +1,5 @@
-import { programs, scene, petals, mesh } from './model.js';
+import { programs } from './gl-shaders.js';
+import { scene, petals, mesh } from './model.js';
 
 function pipeline(gl, sources) {
   const program = gl.createProgram();
