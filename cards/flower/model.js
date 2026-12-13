@@ -27,11 +27,11 @@ export function scene(w,h,t,progress,look=0) {
     size:[w,h],unit,t,progress,
     view:.14+.84*opening+.021*Math.sin(t*.83),
     turn:.14*Math.sin(t*.41)+.55*opening+look*.28,
-    center:(-.104+.363*opening+.009*Math.sin(1.48*t))
+    center:(-.104+.266*opening+.009*Math.sin(1.48*t))
   };
 }
 
-export const petals=48;
+export const petals=18;
 export function mesh(){
   const columns=26, rows=32;
   const vertices=[], indices=[];

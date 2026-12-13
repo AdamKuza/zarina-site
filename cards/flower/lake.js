@@ -21,7 +21,7 @@ void main(){
   float flash=exp(-72.*(progress-.71)*(progress-.71));
   float wave=.5+.5*sin(t*.71);
   float bright=.11+.06*wave+dawn*.76+flash*.38;
-  float water=center-mix(.086,.87,smoothstep(.0,1.,progress));
+  float water=center-mix(.086,.755,smoothstep(.0,1.,progress));
   float depth=water-q.y;
   vec3 c=vec3(.001,.011,.042);
   float a=atan(q.x,max(2.1,size.y*.5/unit+.44)-q.y);
@@ -59,10 +59,10 @@ void main(){
     c=mix(c,flower.rgb,flower.a);
     vec3 shine=glow(uv,3.+m)*.28+glow(uv,5.+m)*.45;
     c+=shine*(.34+.37*bright)*smoothstep(0.,.16,.5-max(abs(uv.x-.5),abs(uv.y-.5)))*
-       (1.-.51*flower.a);
+       (1.-.69*flower.a);
   }
   float heart=length(p-vec2(0.,.148));
-  c+=vec3(.9,.95,1.)*exp(-7.*heart)*(dawn+.52*flash);
+  c+=vec3(.9,.95,1.)*.21*exp(-7.*heart)*(dawn+.52*flash);
   c+=vec3(.21,.6,1.)*flash*exp(-2.5*heart);
   c+=vec3(.23,.61,.86)*exp(-length(p-vec2(0.,1.15))*10.)*(1.-dawn)*(.28+wave*.36);
   color=vec4(c+vec3((hash(gl_FragCoord.xy)-.5)*.006),1.);
