@@ -1,7 +1,7 @@
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = n => Math.max(-1, Math.min(1, n));
 
-export function enableTilt(link) {
+export function enableTilt(link, setPose) {
   const face = link.querySelector('.face');
   let press = null, dragged = false;
   let x = 0, y = 0, vx = 0, vy = 0, aimX = 0, aimY = 0;
@@ -10,7 +10,7 @@ export function enableTilt(link) {
   function aim(horizontal, vertical) {
     aimX = reduced.matches ? 0 : horizontal;
     aimY = reduced.matches ? 0 : vertical;
-    if (!frame) {
+    if (!frame && (aimX !== x || aimY !== y)) {
       last = performance.now();
       frame = requestAnimationFrame(move);
     }
@@ -31,8 +31,7 @@ export function enableTilt(link) {
     const settled = Math.hypot(x - aimX, y - aimY, vx / 16, vy / 16) < .001;
     if (settled) { x = aimX; y = aimY; vx = vy = 0; }
     face.style.transform = 'rotateX(' + (-y * 23) + 'deg) rotateY(' + (x * 31) + 'deg)';
-    face.style.setProperty('--light-x', (50 - x * 52) + '%');
-    face.style.setProperty('--light-y', (Math.hypot(x, y) * 40 - y * 42) + '%');
+    setPose(x, y);
     frame = settled ? 0 : requestAnimationFrame(move);
   }
 

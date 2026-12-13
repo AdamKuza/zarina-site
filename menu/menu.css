@@ -4,47 +4,61 @@
   font-weight: 500;
   font-display: swap;
 }
+@font-face {
+  font-family: Vibes;
+  src: url(script.woff) format("woff");
+  font-display: swap;
+}
 
-* { box-sizing: border-box }
+*, *::before, *::after { box-sizing: border-box }
 body {
   margin: 0;
-  background: #050506;
-  color: #f4f3f0;
+  background: #010207;
+  color: #f5fbff;
   font: 500 1rem Cormorant, Georgia, serif;
 }
 
+#tide {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 main {
+  position: relative;
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: clamp(24px, 5svh, 50px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(24px, 4.5svh, 52px);
   min-height: 100vh;
   min-height: 100svh;
-  padding: max(24px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  padding: max(24px, env(safe-area-inset-top)) 16px max(36px, env(safe-area-inset-bottom));
 }
 
 h1 {
   margin: 0;
-  font-size: clamp(40px, min(12vw, 7svh), 62px);
-  font-weight: inherit;
-  line-height: 1;
-  letter-spacing: -.025em;
+  font: 400 clamp(38px, min(15vw, 9.5svh), 92px)/1.32 Vibes, Cormorant, serif;
+  text-shadow: 0 0 12px #61caffae, 0 0 36px #197cff9c;
+  text-align: center;
 }
 
 #cards {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 24px;
+  gap: 48px;
   width: 100%;
 }
 
 a { color: inherit }
 .card {
-  width: min(76vw, 43svh, 324px);
+  width: min(74vw, 45svh, 356px);
   aspect-ratio: 4 / 5;
-  border-radius: 18px;
-  perspective: 850px;
+  border-radius: 9.375% / 7.5%;
+  perspective: 900px;
   text-decoration: none;
   touch-action: pinch-zoom;
   user-select: none;
@@ -53,61 +67,73 @@ a { color: inherit }
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The link stays still while the glass, lettering and heart move in depth. */
 .face {
   position: relative;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  justify-items: center;
-  align-items: center;
+  width: 100%;
   height: 100%;
-  padding: 5px 0 clamp(22px, 4svh, 36px);
-  background: #0c0f15;
-  border: 1px solid #388dff;
+  background: #030f27;
   border-radius: inherit;
-  box-shadow: 0 0 9px #127bff75, 0 0 30px #005dff38, inset 0 0 14px #166fff26;
-  font-size: clamp(26px, 3.8svh, 34px);
-  line-height: 1;
+  box-shadow: 0 0 13px #188aff87, 0 0 48px #006eff66, 0 25px 55px #0009;
   pointer-events: none;
   transform-style: preserve-3d;
 }
 
-.face::before, .face::after {
-  content: "";
+.face canvas, .face::after {
   position: absolute;
-  inset: -1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   border-radius: inherit;
 }
-.face::before {
-  background: radial-gradient(ellipse at var(--light-x,50%) var(--light-y,0%), #518fff30, transparent 62%);
-}
+
 .face::after {
-  border: 1px solid #a3e6ff;
-  box-shadow: 0 0 5px #44bfff, 0 0 18px #1387ff, 0 0 48px #005dff99,
-              inset 0 0 6px #319aff8c, inset 0 0 25px #006aff45;
+  content: "";
+  border: 1px solid #c7ffff;
+  box-shadow: 0 0 7px #44bfff, 0 0 22px #1387ff, 0 0 54px #005dffba,
+              inset 0 0 7px #319aff8c, inset 0 0 30px #006aff45;
   animation: heartbeat 2.6s ease-in-out infinite;
 }
+
+.face img {
+  position: absolute;
+  top: 6.5%;
+  left: 15%;
+  width: 70%;
+  transform: translateZ(38px);
+  filter: drop-shadow(0 7px 21px #00bfff57);
+  animation: float 5.2s ease-in-out infinite;
+}
+
+.face span {
+  position: absolute;
+  inset: 72% 5% 7%;
+  display: grid;
+  place-items: center;
+  font-size: clamp(28px,min(9vw,5.4svh),45px);
+  line-height: 1;
+  text-shadow: 0 2px 6px #001237, 0 0 15px #60d3ff9c;
+  transform: translateZ(12px);
+}
+
 @keyframes heartbeat {
   0%, 45%, 100% { opacity: .14 }
   13% { opacity: 1 }
   22% { opacity: .42 }
   31% { opacity: .78 }
 }
-.face img {
-  display: block;
-  width: 68%;
-  transform: translateZ(38px);
-  filter: drop-shadow(0 6px 22px #00aaff24);
+@keyframes float {
+  0%,100% { transform: translate3d(0,1%,38px) rotate(-1.5deg) }
+  50% { transform: translate3d(0,-2.5%,44px) rotate(1.5deg) }
 }
-.face span { transform: translateZ(12px) }
-.card:focus-visible { outline: 2px solid #a1e5ff; outline-offset: 6px }
+.card:focus-visible { outline: 2px solid #a1e5ff; outline-offset: 7px }
 .card:active { cursor: grabbing }
 @media (max-height: 480px) and (min-width: 520px) {
-  main { display: flex; justify-content: center; align-items: center; gap: 9vw }
+  main { display: flex; justify-content: center; align-items: center; gap: 8vw; padding: 18px }
+  h1 { font-size: min(8vw, 13svh) }
   #cards { width: auto }
   .card { width: 61svh }
 }
 @media (prefers-reduced-motion: reduce) {
   .face::after { animation: none; opacity: .5 }
-  .face, .face img, .face span { transform: none !important }
+  .face, .face img, .face span { animation: none; transform: none !important }
 }
