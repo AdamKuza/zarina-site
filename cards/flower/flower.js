@@ -48,20 +48,6 @@ async function initialize() {
       console.warn('WebGPU',error);
     }
   }
-  if (!paint) await fallback();
-  canvas.hidden=!paint;
-  still.hidden=!!paint;
-  schedule();
-}
-
-async function fallback() {
-  try {
-    const {renderer}=await import('./renderer.js');
-    paint=renderer(canvas);
-  } catch (error) {
-    console.warn('Лилия — статический режим',error);
-    paint=null;
-  }
   canvas.hidden=!paint;
   still.hidden=!!paint;
   schedule();
@@ -128,13 +114,6 @@ again.onclick=()=>{
 };
 canvas.onpointermove=e=>{ aim=2*e.clientX/main.clientWidth-1; };
 canvas.onpointerleave=canvas.onpointercancel=canvas.onpointerup=()=>{aim=0;};
-canvas.addEventListener('webglcontextlost',event=>{
-  event.preventDefault();
-  paint=null;
-  canvas.hidden=true;
-  still.hidden=false;
-});
-canvas.addEventListener('webglcontextrestored',fallback);
 document.addEventListener('visibilitychange',()=>{
   cancelAnimationFrame(frame);
   frame=last=0;
