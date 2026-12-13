@@ -61,13 +61,13 @@ canvas, #still {
 .home:hover, #again:hover { background: #c9e6ff22 }
 form, h1 {
   position: absolute;
-  top: 66.5%;
+  top: 71%;
   width: 100%;
   margin: 0;
   text-align: center;
   transition: opacity .65s, transform 1s;
 }
-label, h1 {
+h1 {
   display: block;
   font: 400 min(11.6vw, 7.8vh, 68px)/1.44 Vibes, Cormorant, serif;
   font-size: min(11.6vw, 7.8cqh, 68px);
@@ -97,25 +97,11 @@ input {
   caret-color: #95ebff;
   width: 100%;
   text-align: center;
-  padding: 0 48px;
+  padding: 0 20px;
   height: clamp(46px,7cqh,60px);
   font: 500 24px Cormorant, Georgia, serif;
 }
 input::placeholder { color: #b7cde4; opacity: .9 }
-.field button {
-  position: absolute;
-  inset: 0 3px 0 auto;
-  width: 48px;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  border: none;
-  border-radius: 50%;
-  color: #b4efff;
-  filter: drop-shadow(0 0 7px #3bbaff);
-  animation: pulse 2.4s ease-in-out infinite alternate;
-}
-@keyframes pulse { to { transform: scale(.85); opacity: .68 } }
 button:focus-visible, a:focus-visible { outline: 2px solid #c1eaff }
 #hint { margin-top: 9px; color: #d1eaff; font-size: 14px }
 form[inert] { opacity: 0; transform: translateY(15px); pointer-events: none }
@@ -129,13 +115,13 @@ h1 {
 h1:not(:empty) { opacity: 1; transform: none }
 @container (height < 580px) {
   form { top: 64% }
-  label { font-size: min(10vw, 7cqh) }
+
   .field { margin-top: 4px }
   #hint { margin-top: 4px }
 }
 @container (height < 355px) {
   form { top: auto; bottom: 1% }
-  label { font-size: 23px }
+
   #hint { font-size: 13px }
   .home, #again { top: 6px }
 }

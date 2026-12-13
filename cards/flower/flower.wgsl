@@ -1,0 +1,270 @@
+struct Frame { t:f32, progress:f32, turn:f32, view:f32, unit:f32, center:f32, size:vec2f }
+@group(0) @binding(0) var<uniform> frame:Frame;
+@group(0) @binding(1) var petals:texture_2d<f32>;
+@group(0) @binding(2) var linearSampler:sampler;
+@group(0) @binding(3) var grainMap:texture_2d<f32>;
+@group(0) @binding(4) var repeatSampler:sampler;
+
+fn hash(p:vec2f)->f32 {
+  var h=fract(p.xyx*.1031);
+  h+=vec3f(dot(h,h.yzx+33.33));
+  return fract((h.x+h.y)*h.z);
+}
+fn project(p:vec3f)->vec2f {
+  let z=p.z*cos(frame.view)+p.y*sin(frame.view);
+  return (vec2f(p.x,p.y*cos(frame.view)-p.z*sin(frame.view))/(1.-z*.094)-vec2f(0.,.18))/1.12;
+}
+struct Petal {
+  @builtin(position) clip:vec4f,
+  @location(0) point:vec3f,
+  @location(1) uv:vec2f,
+  @location(2) layer:f32,
+  @location(3) seed:f32
+}
+@vertex fn shape(@location(0) grid:vec2f,@builtin(instance_index) index:u32)->Petal {
+  let pi=3.14159265;
+  var position:vec3f;
+  var layer:f32;
+  var seed:f32;
+  var uv:vec2f;
+
+  var i=i32(index);
+  // Each blade stays inside its own sixty-degree sector throughout the motion.
+  var row=i%2;
+  layer=f32(row)+1.;
+  seed=fract(f32(i+1)*.618034);
+  var u=grid.x;
+  var v=grid.y;
+  uv=grid;
+  var breath=sin(frame.t*1.1+seed*6.);
+  var a=1.04719755*f32(i)+1.85+frame.turn;
+  var f=smoothstep(.04+.15*f32(row)+seed*.07,.76+.14*f32(row)+seed*.07,frame.progress);
+  var arc=max(.00001,sin(v*pi));
+  var w=pow(arc,.72)*(.83+.29*v);
+  var y=(1.16+.04*seed)*v;
+  var radius=.32*pow(arc,.73)*(1.12-.43*v)+.047-.024*v;
+  var wrap=u*.521*(1.-.83*pow(v,8.));
+  var bud=vec3f(radius*cos(wrap),y,radius*sin(wrap));
+  var r=(1.05-.096*layer+.023*seed)*v+.043*(1.-v);
+  var lift=.055+.14*layer+.048*seed+.024*breath;
+  var fold=u*u*.098*w;
+  var width=min(.26*w,.559*r);
+  var flower=vec3f(r,lift*v+(.29+.056*layer)*arc-.27*arc*v-.12*v*v*v+fold,u*width);
+  var p=mix(bud,flower,f);
+  p.y+=f*(1.-f)*v*.53;
+  p.y+=w*(.007*sin(11.*u+4.*v+seed*8.)+.009*cos(6.*u-v*6.+frame.t*.55));
+  position=vec3f(p.x*cos(a)-p.z*sin(a),p.y,p.x*sin(a)+p.z*cos(a));
+  if(i>=6){
+    // Nine fine filaments with rounded amber anthers, facing the viewer.
+    layer=3.;
+    var spread=smoothstep(.49,.94,frame.progress);
+    var theta=f32(i)*2.39996+frame.turn;
+    var reach=(.153+.143*seed)*v*v*spread;
+    var head=sin(pi*smoothstep(.79,1.,v));
+    var thickness=(.006+.026*head)*spread;
+    position=vec3f(reach*cos(theta)+u*thickness,
+      (.45+.14*seed)*v*spread,reach*sin(theta));
+  }
+  let xy=project(position);
+  let z=position.z*cos(frame.view)+position.y*sin(frame.view);
+  return Petal(vec4f(xy.x,-xy.y,.5-.25*z,1.),position,uv,layer,seed);
+
+}
+fn noise(p:vec2f)->f32 {
+  let i=floor(p);
+  var f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2f(1,0)),f.x),mix(hash(i+vec2f(0,1)),hash(i+1.),f.x),f.y);
+}
+@fragment fn silkMaterial(data:Petal)->@location(0) vec4f {
+  let position=data.point;
+  let uv=data.uv;
+  let seed=data.seed;
+  let layer=data.layer;
+
+  var n=normalize(cross(dpdx(position),dpdy(position)));
+  var eye=vec3f(0.,sin(frame.view),cos(frame.view));
+  var fres=pow(max(0.,1.-abs(dot(n,eye))),2.);
+  var sun=dot(n,normalize(vec3f(-.72,.51,.45)));
+  var u=uv.x; var v=uv.y;
+  var d=length(position.xz);
+  var edge=min((1.-abs(u))*max(.08,sin(v*3.14159)),1.-v);
+  var rim=1.-smoothstep(.0,.0045+fwidth(edge)*1.2,edge);
+  var vein=u*(.82+.18*sin(2.9*v))+.05*sin(5.*v+u*3.+seed*9.)+.012*sin(9.*v+u*7.);
+  var grain=noise(vec2f(vein*54.,v*3.+seed*27.));
+  var silk=noise(vec2f(vein*19.,v*2.+seed*12.));
+  var line=pow(.5+.5*cos(vein*136.),10.)*(1.-smoothstep(.01,.055,fwidth(vein)));
+  var specks=hash(floor(vec2f(u*68.,v*208.)));
+  var lit=.5+.5*sun;
+  var tip=smoothstep(.5,1.,v);
+  var translucence=exp(-edge*8.);
+  var glimmer=.5+.5*sin(frame.t*1.7+v*5.+u*2.+seed*26.);
+  var light=lit*.6+fres*.48+tip*.24+translucence*.42+silk*.22+grain*.14+line*.11;
+  var core=(1.-smoothstep(.02,.57,d))*(1.-v*.6);
+  var energy=smoothstep(0.,.75,frame.progress);
+  var key=light*light;
+  var ink=vec3f(.006,.018,.11)+vec3f(.017,.13,.43)*key;
+  ink+=vec3f(.105,.025,.19)*(.4+.6*sin(3.*u+v*4.+frame.t*.61))*light;
+  ink*=.49+.56*smoothstep(.03,.78,v);
+  var blue=smoothstep(.15,.83,v-.46*u*u+.058*silk);
+  var ice=mix(vec3f(.75,.85,.96),vec3f(.014,.34,.94),blue);
+  ice=mix(ice,vec3f(.01,.84,1.),smoothstep(.8,1.,v));
+  ice*=.37+.40*lit+.25*silk+.12*grain;
+  ice+=vec3f(.015,.13,.19)*exp(-75.*abs(u));
+  ice=mix(ice,vec3f(.04,.55,.49),core*core);
+
+  var col=mix(ink,ice,energy);
+  col+=vec3f(.07,.23,.47)*(translucence*.51+fres*.52)*(.48+.52*glimmer);
+  col+=vec3f(.32,.91,1.)*rim*(.59+.46*glimmer+.16*energy);
+  col+=vec3f(.5,.91,1.)*(line*.17+pow(grain,7.)*.52)*(.14+energy+.55*tip);
+  col+=vec3f(.64,.89,1.)*smoothstep(.993,1.,specks)*(.3+glimmer)*v;
+  col+=vec3f(.36,.8,1.)*pow(max(0.,dot(n,normalize(vec3f(-.46,.65,.6)))),34.)*(.25+grain);
+  col*=.81+.19*smoothstep(.0,1.5,layer);
+  var sweep=exp(-85.*pow(abs(v-2.1*frame.progress+.62),2.));
+  col+=vec3f(.14,.28,.36)*sweep*(.35+silk);
+  if(layer>2.5){
+    return vec4f(mix(vec3f(1.,.88,.41),vec3f(1.,.49,.045),smoothstep(.77,.85,uv.y))+
+      vec3f(.12,.25,.16)*exp(-9.*uv.x*uv.x),1.);
+
+  }
+  return vec4f(col,1.);
+
+}
+@vertex fn screen(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
+  return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
+}
+fn fb(p:vec2f)->f32{return textureSampleLevel(grainMap,repeatSampler,p/256.,0.).r;}
+fn glow(p:vec2f,m:f32)->vec3f {
+
+  var s=vec2f(.65,0.)*exp2(m)/f32(textureDimensions(petals,0).x);
+  return .25*(textureSampleLevel(petals,linearSampler,p+s,m).rgb+textureSampleLevel(petals,linearSampler,p-s,m).rgb+
+       textureSampleLevel(petals,linearSampler,p+s.yx,m).rgb+textureSampleLevel(petals,linearSampler,p-s.yx,m).rgb);
+}
+
+@fragment fn lake(@builtin(position) pixel:vec4f)->@location(0) vec4f {
+  let coord=vec2f(pixel.x,frame.size.y-pixel.y);
+
+  var q=(coord-frame.size*.5)/frame.unit;
+  var p=q-vec2f(0.,frame.center);
+  var away=length(p-vec2f(0.,.42));
+  var dawn=smoothstep(.03,.85,frame.progress);
+  var flash=.57*exp(-48.*(frame.progress-.71)*(frame.progress-.71));
+  var wave=.5+.5*sin(frame.t*.71);
+  var bright=.11+.06*wave+dawn*.76+flash*.38;
+  var water=frame.center-mix(.086,.755,smoothstep(.0,1.,frame.progress));
+  var depth=water-q.y;
+  var c=vec3f(.001,.011,.042);
+  var a=atan2(q.x,max(2.1,frame.size.y*.5/frame.unit+.44)-q.y);
+  var curtain=fb(vec2f(a*17.+frame.t*.09,frame.t*.055))*fb(vec2f(a*42.-frame.t*.07,1.+frame.t*.042));
+  c+=mix(vec3f(.015,.097,.30),vec3f(.048,.215,.49),dawn)*exp(-.63*away*away)*(.56+curtain*.69);
+  c+=vec3f(.045,.31,.52)*curtain*(.008+bright*.15)*smoothstep(-.4,.74,q.y);
+  c+=vec3f(.18,.063,.42)*exp(-1.94*length(q-vec2f(.96,.43)))*(.23+dawn);
+  c+=vec3f(.06,.37,.71)*bright*exp(-3.1*away*away);
+  c+=vec3f(.06,.22,.35)*bright*exp(-7.*abs(depth)-q.x*q.x);
+  var m=log2(f32(textureDimensions(petals,0).x)/512.);
+  if(depth>0.){
+    var z=depth+.19;
+    var l=vec2f(q.x*4.,1./z*14.);
+    var waterNoise=fb(l+vec2f(.2*frame.t,.43*frame.t))-.5;
+    var fine=fb(l*3.35+vec2f(-.37*frame.t,.86*frame.t))-.5;
+    var h=waterNoise+.41*fine;
+    var r=length(vec2f(q.x,(depth-.056)*4.3))+.044*h;
+    // An expanding pulse reaches the water as the inner petals unfurl.
+    let wake=r-2.85*max(0.,frame.progress-.42);
+    c+=vec3f(.18,.62,1.)*exp(-480.*wake*wake)*sin(3.14159*smoothstep(.42,1.,frame.progress));
+    var ring=fract(r*1.65-frame.t*.27);
+    var crest=exp(-78.*ring)*smoothstep(.0,.18,r);
+    var circles=(crest+pow(max(0.,cos(38.*r-frame.t*5.8)),12.)*.085)*exp(-1.61*r);
+    c*=.32+.51*exp(-depth*5.);
+    c+=vec3f(.072,.48,1.)*(.7+bright)*exp(-2.2*r)*(.64+h);
+    c+=vec3f(.31,.77,1.)*circles*(1.+h)*(.69+bright);
+    var mirror=vec2f(q.x+h*(.07+.42*depth),depth+water-frame.center-.18+h*.26);
+    var uv=mirror/2.24+.5;
+    if(abs(mirror.x)<1.12 && abs(mirror.y)<1.12){
+      c+=textureSampleLevel(petals,linearSampler,uv,m+2.55).rgb*exp(-depth*3.9)*(.68+h*.6);
+    }
+    c+=vec3f(.25,.68,.94)*max(0.,fine+.48*waterNoise-.22)*exp(-q.x*q.x*3.-depth*3.);
+    c*=1.-smoothstep(.045,.68,depth)*.91;
+  }
+  var uv=(p-vec2f(0.,.18))/2.24+.5;
+  if(max(abs(uv.x-.5),abs(uv.y-.5))<.5){
+    var flower=textureSampleLevel(petals,linearSampler,uv,0.);
+    c=mix(c,flower.rgb,flower.a);
+    var shine=glow(uv,3.+m)*.28+glow(uv,5.+m)*.45;
+    c+=shine*(.34+.37*bright)*smoothstep(0.,.16,.5-max(abs(uv.x-.5),abs(uv.y-.5)))*
+       (1.-.69*flower.a);
+  }
+  var heart=length(p-vec2f(0.,.148));
+  c+=vec3f(.9,.95,1.)*.21*exp(-7.*heart)*(dawn+.52*flash);
+  c+=vec3f(.21,.6,1.)*flash*exp(-2.5*heart);
+  c+=vec3f(.23,.61,.86)*exp(-length(p-vec2f(0.,1.15))*10.)*(1.-dawn)*(.28+wave*.36);
+  return vec4f(c+vec3f((hash(coord)-.5)*.006),1.);
+
+}
+struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(1) kind:f32, @location(2) local:vec2f }
+@vertex fn dust(@builtin(instance_index) id:u32,@builtin(vertex_index) corner:u32)->Mote {
+  var kind=0.;
+
+  var i=f32(id);
+  var x=hash(vec2f(i,41.)); var y=hash(vec2f(i,13.)); var z=hash(vec2f(i,26.));
+  var dawn=smoothstep(.05,.9,frame.progress);
+  var pulse=.5+.5*sin(frame.t*(.7+z*1.8)+x*39.);
+  var p:vec2f;
+  var radius:f32; var opacity:f32;
+  kind=0.;
+  var blue=vec3f(.45,.82,1.);
+  if(i<390.){
+    p=(vec2f(x,fract(y+frame.t*(.004+.014*z)))-.5)*frame.size/frame.unit;
+    p.x+=.056*sin(frame.t*.39+y*33.);
+    radius=.006+.019*z*z*z;
+    opacity=(.15+.85*pulse*pulse)*(.53+.45*z);
+    opacity*=mix(.12,1.,smoothstep(.31+.45*dawn,.57+.48*dawn,length(p-vec2f(0.,frame.center+.42))));
+    if((i%21.)==0.){kind=1.; radius*=2.6;}
+    if((i%9.)==1.){kind=2.; radius*=4.5; opacity*=.125+.08*dawn;}
+  }else if(i<590.){
+    var age=fract(frame.t*(.064+.073*x)+y);
+    var a=z*6.283+age*2.85;
+    var r=.2+age*(1.4*x+.28);
+    p=vec2f(r*cos(a),frame.center+.03+age*1.57+.26*r*sin(a));
+    radius=.01+.022*z;
+    opacity=sin(age*3.14159)*(.25+.75*pulse)*(.12+dawn);
+    if((i%6.)==1.){kind=1.;radius*=1.8;}
+    if(x>.8){blue=mix(blue,vec3f(1.,.75,.41),dawn);}
+  }else if(i<755.){
+    var life=clamp((frame.progress-.38-.19*x)*2.45,0.,1.);
+    var a=y*6.283+life*.84;
+    p=vec2f(cos(a),sin(a)*.67)*life*(.61+z*1.28);
+    p.y+=frame.center+.27+.54*life;
+    radius=.018+x*.022;
+    opacity=.78*sin(life*3.14159);
+    kind=1.;
+  }
+  if(i>=755.){
+    var a=i*2.39996+frame.turn+.04*sin(frame.t*1.6+i);
+    var r=.065+.135*x;
+    var stamen=vec3f(r*cos(a),.28+.07*z+.018*sin(2.*frame.t+i),r*sin(a));
+    p=project(stamen).xy*1.12+vec2f(0.,frame.center+.18);
+    blue=vec3f(1.,.79,.41);
+    radius=.012+.027*z;
+    opacity=(.08+.21*pulse)*smoothstep(.72,.97,frame.progress);
+    kind=1.;
+  }
+  opacity*=smoothstep(-1.26,-.4,p.y)*.86+.14;
+
+  let local=vec2f(f32(corner%2u),f32(corner/2u))*2.-1.;
+  let xy=2.*(frame.unit*p+local*max(1.,radius*frame.unit))/frame.size;
+  return Mote(vec4f(xy,0.,1.),vec4f(blue,opacity),kind,local);
+}
+@fragment fn sparkle(mote:Mote)->@location(0) vec4f {
+  let p=abs(mote.local);
+  let d=length(p);
+  var light=.34*exp(-d*4.)+.91*exp(-d*d*50.);
+  if(mote.kind==1.){light+=max(0.,1.-d)*exp(-p.x*p.y*52.);}
+  if(mote.kind==2.){light=1.-smoothstep(.38,1.,d);}
+  return vec4f(mote.tint.rgb*light*mote.tint.a,1.);
+}
+
+@fragment fn reduceLevel(@builtin(position) pixel:vec4f)->@location(0) vec4f {
+  let uv=pixel.xy*2./vec2f(textureDimensions(petals));
+  return textureSampleLevel(petals,linearSampler,uv,0.);
+}
