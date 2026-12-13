@@ -126,26 +126,27 @@ h1:not(:empty) { opacity: 1; transform: none }
   .home, #again { top: 6px }
 }
 
-/* The static renderer uses the same two poses when WebGPU is unavailable. */
+/* Full-scene stills retain the lake when WebGPU is unavailable. */
 #still {
-  background: radial-gradient(ellipse at 50% 40%,#0d3881, #02091e 55%, #010312);
+  --night: url(lake-wide-0.webp);
+  --bloom: url(lake-wide-1.webp);
+  background: #020613;
+}
+@media (orientation: portrait) {
+  #still {
+    --night: url(lake-tall-0.webp);
+    --bloom: url(lake-tall-1.webp);
+  }
 }
 #still::before, #still::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: center 42% / min(94vw, 67vh) auto no-repeat url(bud.webp);
-  filter: drop-shadow(0 0 22px #2178ffaa);
-  transition: opacity 2s, transform 3s;
+  background: center / cover no-repeat var(--night);
+  transition: opacity 2s;
 }
-#still::after {
-  background-image: url(lily.webp);
-  filter: drop-shadow(0 0 55px #53caff);
-  opacity: 0;
-  transform: scale(.48);
-}
-#still.open::before { opacity: 0 }
-#still.open::after { opacity: 1; transform: none }
+#still::after { background-image: var(--bloom); opacity: 0 }
+#still.open::after { opacity: 1 }
 @media (prefers-reduced-motion: reduce) {
   *, #still::before, #still::after { transition: none !important; animation: none !important }
 }

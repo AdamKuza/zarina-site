@@ -6,7 +6,10 @@ export async function webgpu(canvas,onLost) {
   if (!adapter) return null;
   const device=await adapter.requestDevice();
   const format=gpu.getPreferredCanvasFormat();
-  const response=await fetch(new URL('./flower.wgsl',import.meta.url));
+  const [response,landscape]=await Promise.all([
+    fetch(new URL('./flower.wgsl',import.meta.url)),
+    fetch(new URL('./shore.webp',import.meta.url)).then(r=>r.blob()).then(blob=>createImageBitmap(blob))
+  ]);
   if(!response.ok) throw Error('Flower shader unavailable');
   const module=device.createShaderModule({code:await response.text()});
   const additive={operation:'add',srcFactor:'one',dstFactor:'one'};
@@ -27,6 +30,11 @@ export async function webgpu(canvas,onLost) {
     pipeline('dust','sparkle',format,{primitive:{topology:'triangle-strip'}},
       {color:additive,alpha:additive})
   ]);
+  const size=[landscape.width,landscape.height];
+  const shore=device.createTexture({size,format:'rgba8unorm',
+    usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT});
+  device.queue.copyExternalImageToTexture({source:landscape},{texture:shore},size);
+  landscape.close();
   const context=canvas.getContext('webgpu');
   context.configure({device,format,alphaMode:'opaque'});
   device.lost.then(onLost);
@@ -56,7 +64,7 @@ export async function webgpu(canvas,onLost) {
     entries:resources.map((resource,binding)=>({binding,resource})).filter(e=>e.resource)
   });
   const petalsGroup=bind(flower,uniform);
-  const lakeGroup=bind(lake,uniform,texture.createView(),linear,grain.createView(),repeat);
+  const lakeGroup=bind(lake,uniform,texture.createView(),linear,grain.createView(),repeat,shore.createView());
   const dustGroup=bind(dust,uniform);
   const levels=Array.from({length:7},(_,baseMipLevel)=>texture.createView({baseMipLevel,mipLevelCount:1}));
   const mipGroups=levels.slice(0,-1).map(view=>bind(reduce,null,view,linear));

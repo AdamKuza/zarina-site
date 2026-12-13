@@ -1,3 +1,4 @@
+@group(0) @binding(5) var shore:texture_2d<f32>;
 struct Frame { t:f32, progress:f32, turn:f32, view:f32, unit:f32, center:f32, size:vec2f }
 @group(0) @binding(0) var<uniform> frame:Frame;
 @group(0) @binding(1) var petals:texture_2d<f32>;
@@ -226,41 +227,62 @@ fn glow(p:vec2f,m:f32)->vec3f {
   var flash=.57*exp(-48.*(frame.progress-.71)*(frame.progress-.71));
   var wave=.5+.5*sin(frame.t*.71);
   var bright=.11+.06*wave+dawn*.76+flash*.38;
-  var water=frame.center-.832;
-  var depth=water-q.y;
-  var c=vec3f(.001,.011,.042);
-  var a=atan2(q.x,max(2.1,frame.size.y*.5/frame.unit+.44)-q.y);
-  var curtain=fb(vec2f(a*17.+frame.t*.09,frame.t*.055))*fb(vec2f(a*42.-frame.t*.07,1.+frame.t*.042));
-  c+=mix(vec3f(.015,.097,.30),vec3f(.048,.215,.49),dawn)*exp(-.63*away*away)*(.56+curtain*.69);
-  c+=vec3f(.045,.31,.52)*curtain*(.008+bright*.15)*smoothstep(-.4,.74,q.y);
-  c+=vec3f(.18,.063,.42)*exp(-1.94*length(q-vec2f(.96,.43)))*(.23+dawn);
-  c+=vec3f(.06,.37,.71)*bright*exp(-3.1*away*away);
-  c+=vec3f(.06,.22,.35)*bright*exp(-7.*abs(depth)-q.x*q.x);
-  var m=log2(f32(textureDimensions(petals,0).x)/512.);
-  if(depth>0.){
-    var z=depth+.19;
-    var l=vec2f(q.x*4.,1./z*14.);
-    var waterNoise=fb(l+vec2f(.2*frame.t,.43*frame.t))-.5;
-    var fine=fb(l*3.35+vec2f(-.37*frame.t,.86*frame.t))-.5;
-    var h=waterNoise+.41*fine;
-    var r=length(vec2f(q.x,(depth-.056)*4.3))+.044*h;
-    // An expanding pulse reaches the water as the inner petals unfurl.
-    let wake=r-2.85*max(0.,frame.progress-.42);
-    c+=vec3f(.18,.62,1.)*exp(-480.*wake*wake)*sin(3.14159*smoothstep(.42,1.,frame.progress));
-    var ring=fract(r*1.65-frame.t*.27);
-    var crest=exp(-78.*ring)*smoothstep(.0,.18,r);
-    var circles=(crest+pow(max(0.,cos(38.*r-frame.t*5.8)),12.)*.085)*exp(-1.61*r);
-    c*=.32+.51*exp(-depth*5.);
-    c+=vec3f(.072,.48,1.)*(.7+bright)*exp(-2.2*r)*(.64+h);
-    c+=vec3f(.31,.77,1.)*circles*(1.+h)*(.69+bright);
-    var mirror=vec2f(q.x+h*(.07+.42*depth),depth+water-frame.center-.18+h*.26);
-    var uv=mirror/2.24+.5;
-    if(abs(mirror.x)<1.12 && abs(mirror.y)<1.12){
-      c+=textureSampleLevel(petals,linearSampler,uv,m+2.55).rgb*exp(-depth*3.9)*(.68+h*.6);
-    }
-    c+=vec3f(.25,.68,.94)*max(0.,fine+.48*waterNoise-.22)*exp(-q.x*q.x*3.-depth*3.);
-    c*=1.-smoothstep(.045,.68,depth)*.91;
+  // The shoreline and its reflection share one softly focused panorama.
+  let aspect=frame.size.x/frame.size.y;
+  let screenUV=pixel.xy/frame.size;
+  let horizon=.49;
+  let distanceY=screenUV.y-horizon;
+  let distanceWater=max(0.,distanceY);
+  let lakeUV=vec2f((screenUV.x-.5)*aspect,distanceY);
+  let moonX=min(.29*aspect,.52);
+  let moonRadius=clamp(.065*aspect,.029,.046);
+  let m=log2(f32(textureDimensions(petals,0).x)/512.);
+  let depth=frame.center-.832-q.y;
+  let r=length(vec2f(q.x+.052,depth*4.6));
+  let wake=r-2.85*max(0.,frame.progress-.42);
+  let pulse=exp(-430.*wake*wake)*sin(3.14159*smoothstep(.42,1.,frame.progress));
+  let waves=cos(34.*r-3.1*frame.t)*exp(-1.9*r);
+  var offset=vec2f(0.);
+  var slope=0.;
+  if(distanceY>0.){
+    let z=distanceY+.065;
+    let surface=vec2f(lakeUV.x*3.9/z,9./z);
+    let waveA=fb(surface+vec2f(.17,-.72)*frame.t)-.5;
+    let waveB=fb(surface*2.7+vec2f(-.29,.89)*frame.t)-.5;
+    slope=waveA+.39*waveB;
+    offset=vec2f(waveB*.017,slope*.082)*sqrt(distanceWater)+vec2f(0.,waves*.008+pulse*.004);
   }
+  let mirror=vec2f(lakeUV.x,abs(distanceY))+offset;
+  let uvShore=vec2f(.5+mirror.x/max(1.98,aspect*1.01),.989-mirror.y*1.96);
+  var c=textureSampleLevel(shore,linearSampler,uvShore,0.).rgb;
+  c*=vec3f(.7,.82,1.)*(.72+.21*dawn);
+  let lunar=mirror-vec2f(moonX,.321);
+  let d=length(lunar);
+  let halo=exp(-d*10.);
+  let moon=1.-smoothstep(moonRadius-.009,moonRadius+.009,d);
+  c+=vec3f(.18,.4,.68)*halo+vec3f(.19,.28,.36)*exp(-d*26.);
+  c+=vec3f(.52,.56,.54)*moon*(.88+.12*fb(lunar*74.));
+  let mist=fb(vec2f(mirror.x*4.+frame.t*.026,mirror.y*29.));
+  c+=vec3f(.105,.21,.33)*exp(-abs(distanceY)*44.)*(.21+mist);
+  if(distanceY>0.){
+    c*=vec3f(.60,.71,.83)*(1.-.52*smoothstep(.16,.54,distanceWater));
+    let path=exp(-abs(lunar.x)*25.)*smoothstep(.0,.13,distanceWater);
+    c+=vec3f(.46,.76,1.)*path*(.06+smoothstep(.24,.57,slope)*.63);
+    c+=vec3f(.052,.15,.25)*(.6+slope)*exp(-distanceWater*3.);
+    c+=vec3f(.05,.35,.64)*(.43+bright)*exp(-1.95*r)*(.69+slope);
+    let crest=pow(max(0.,cos(34.*r-3.1*frame.t)),10.)*exp(-1.82*r);
+    c+=vec3f(.19,.62,1.)*(crest*.53+pulse*.63)*(.76+slope);
+    if(depth>0.){
+      let reflected=vec2f(q.x+offset.x*4.,depth+offset.y*1.9-.832-.18);
+      let reflectedUV=reflected/2.24+.5;
+      if(all(abs(reflected)<vec2f(1.12))){
+        let image=textureSampleLevel(petals,linearSampler,reflectedUV,m+1.35+depth*1.5);
+        c=mix(c,image.rgb,.58*image.a*exp(-depth*1.58));
+      }
+    }
+  }
+  c*=1.-.42*smoothstep(.33,.73,length(screenUV-.5));
+  c+=vec3f(.035,.18,.38)*(.47+bright)*exp(-3.3*away*away);
   var uv=(p-vec2f(0.,.18))/2.24+.5;
   if(max(abs(uv.x-.5),abs(uv.y-.5))<.5){
     var flower=textureSampleLevel(petals,linearSampler,uv,0.);
@@ -292,7 +314,7 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
     p=(vec2f(x,fract(y+frame.t*(.004+.014*z)))-.5)*frame.size/frame.unit;
     p.x+=.056*sin(frame.t*.39+y*33.);
     radius=.006+.019*z*z*z;
-    opacity=(.15+.85*pulse*pulse)*(.53+.45*z);
+    opacity=(.15+.85*pulse*pulse)*(.42+.33*z)*smoothstep(-.4,.62,p.y);
     opacity*=mix(.12,1.,smoothstep(.31+.45*dawn,.57+.48*dawn,length(p-vec2f(0.,frame.center+.42))));
     if((i%21.)==0.){kind=1.; radius*=2.6;}
     if((i%9.)==1.){kind=2.; radius*=4.5; opacity*=.125+.08*dawn;}
