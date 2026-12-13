@@ -10,7 +10,7 @@
 
 ## Где вносить изменения
 
-- Меню и шаблон — `dist/index.html`. Ссылки на открытки — `dist/menu/menu.js`. Оформление — `dist/menu/menu.css`.
+- Меню и шаблон — `dist/index.html`. Ссылки на открытки — `dist/menu/menu.js`. Наклон — `dist/menu/tilt.js`. Оформление — `dist/menu/menu.css`.
 - Сердце — `dist/cards/heart/`. Скрипты этой страницы используют общее окружение и загружаются по порядку из её `index.html`.
 - Разметка и стили — `index.html`, `heart.css`. Текст признания, размеры и интервалы — `scene.js`.
 - Удерживание и повтор — `controls.js`. Вибрация — `haptics.js`. Цикл анимации — `loop.js`.
