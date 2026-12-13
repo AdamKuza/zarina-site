@@ -18,3 +18,13 @@
 - Наклон и движение — `inertia.js`, `motion.js`. WebGPU и физика — `gpu.js`, `heart.wgsl`. Выбор рендера и запасные кадры — `renderer.js`.
 - Фон, пульс и огонь — `effects.js`, `fire.js`. Цвета и ползунок — `palette.js`, `pigment.js`, `tube.js`.
 - Проверки сердца — `node --test test/scene.cjs`.
+
+## Лотос
+
+Страница и ресурсы находятся в `dist/cards/flower/`. Обложка `lotus.webp` и бутон `bud.webp` служат также запасными кадрами без WebGL 2. Шрифты берутся из `dist/menu/`.
+
+- `index.html`, `flower.css` — надпись и форма.
+- `flower.js` — ввод фразы, повтор, таймер раскрытия, пауза и размер видимой области.
+- `model.js`, `petals.js` — сетка, камера, формы и материал лепестков.
+- `renderer.js` — WebGL 2. Текстура цветка используется повторно в `lake.js` для свечения и отражения. Частицы и пыльца — `dust.js`.
+- Проверка — `node --test test/flower.mjs`.
