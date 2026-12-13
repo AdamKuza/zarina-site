@@ -126,7 +126,7 @@ h1:not(:empty) { opacity: 1; transform: none }
   .home, #again { top: 6px }
 }
 
-/* The static renderer uses the same two poses when WebGL is unavailable. */
+/* The static renderer uses the same two poses when WebGPU is unavailable. */
 #still {
   background: radial-gradient(ellipse at 50% 40%,#0d3881, #02091e 55%, #010312);
 }

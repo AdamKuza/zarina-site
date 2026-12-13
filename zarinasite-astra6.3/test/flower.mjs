@@ -14,7 +14,7 @@ test('Mesh indices and portrait / landscape camera',()=>{
   }
 });
 
-test('Unlock, pause, replay and reduced motion without WebGL',async()=>{
+test('Unlock, pause, replay and reduced motion without WebGPU',async()=>{
   const elements=new Map();
   function find(id){
     if (!elements.has(id))elements.set(id,Object.assign(new EventTarget(),{

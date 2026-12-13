@@ -15,7 +15,6 @@ function fallback(){
  useFrames=true;
  render3D=null;
  gravity.disable();
- document.querySelector('#alternative').hidden=false;
  loadSheet('hold');loadSheet('blue');
  if(charge>0)loadSheet('ruby');
 }
