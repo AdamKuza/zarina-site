@@ -65,7 +65,7 @@ function draw(now) {
   }
   paint?.(time,progress,look);
   if (target && progress>=.87 && again.hidden) {
-    message.textContent='Я люблю тебя, Зарина';
+    message.textContent='Я тебя тоже, Зарина';
     again.hidden=false;
   }
   if (!target && progress===0 && form.inert) {
