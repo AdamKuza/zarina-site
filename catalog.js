@@ -1,5 +1,5 @@
 // Each card owns its page and assets under cards/<id>/.
 export const recipient = 'Для Зарины';
 export const cards = [
-  { id: 'heart', title: 'Сердце', cover: 'crystal.webp', message: 'Моё сердце бьётся для тебя' }
+  { id: 'heart', title: 'Сердце', cover: 'crystal.webp' }
 ];
