@@ -152,3 +152,6 @@ a { color: inherit }
   main:has(.card + .card) { display: grid; padding: 8px; gap: 3svh }
   #cards:has(.card + .card) .card { width: min(39vw,55svh) }
 }
+
+/* Longer postcard names fit within the glass frame on narrow screens. */
+.face span { font-size: clamp(17px, min(5.2vw, 3.3svh), 29px); text-align: center; line-height: 1.1 }
