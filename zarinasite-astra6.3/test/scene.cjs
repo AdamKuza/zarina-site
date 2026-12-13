@@ -5,10 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const dist = path.resolve(__dirname, '../dist');
+const dist = path.resolve(__dirname, '../dist/cards/heart');
 const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
-const support=['pigment.js','tube.js','palette.js','inertia.js','gpu.js'].map(name=>fs.readFileSync(path.join(dist,name),'utf8')).join('\n');
-const script = new vm.Script(support+'\n'+html.split('<script>')[1].split('</script>')[0] + `
+const support=Array.from(html.matchAll(/<script defer src="([^"]+)"/g),m=>fs.readFileSync(path.join(dist,m[1]),'utf8')).join('\n');
+const script = new vm.Script(support + `
  globalThis.scene = {get state(){return {charge,hold,finalTime,useFrames,render3D,prevSheet,dragX,dragZ,colors,material}},
                      pigment,makeCurrent,frameColors,tintFrame,
                      timing,heart,hint,again,title,strip,volumeCanvas,gravity,liquid,vertical,loadVolume,halfDistance,model,
