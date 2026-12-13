@@ -38,7 +38,7 @@ function initialize() {
   try {
     paint=renderer(canvas);
   } catch (error) {
-    console.warn('Лотос — статический режим',error);
+    console.warn('Лилия — статический режим',error);
     paint=null;
   }
   canvas.hidden=!paint;

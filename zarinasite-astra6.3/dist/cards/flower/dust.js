@@ -44,7 +44,7 @@ void main(){
     p=project(stamen).xy*1.12+vec2(0.,center+.18);
     blue=vec3(1.,.79,.41);
     radius=.012+.027*z;
-    opacity=(.49+.51*pulse)*smoothstep(.72,.97,progress);
+    opacity=(.08+.21*pulse)*smoothstep(.72,.97,progress);
     kind=1.;
   }
   opacity*=smoothstep(-1.26,-.4,p.y)*.86+.14;

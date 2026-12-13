@@ -8,33 +8,33 @@ flat out float layer, seed;
 const float pi=3.14159265;
 void main(){
   int i=gl_InstanceID;
-  int row=i/8;
-  float count=8.;
+  int row=i/3;
+  float count=3.;
   layer=float(row);
   seed=fract(float(i+1)*.618034);
   float u=grid.x, v=grid.y;
   uv=grid;
   float breath=sin(t*1.1+seed*6.);
-  float a=6.283185*float(i)/count+layer*2.74+seed*.09+.18;
-  float f=smoothstep(.04+layer*.085+seed*.06,.56+layer*.082+seed*.035,progress);
+  float a=6.283185*float(i)/count+layer*1.04+seed*.08+.83;
+  float f=smoothstep(.02+layer*.135+seed*.095,.55+layer*.17+seed*.09,progress);
   float arc=sin(v*pi);
   float w=pow(max(.0002,arc),.70)*(.85+.26*v);
-  float height=row==0?.81:1.04+.026*layer;
+  float height=row==0?.76:1.08+.05*layer;
   float k=height*v/1.215;
   float body=pow(max(.0001,sin(k*pi)),.68)*(1.14-.54*k);
-  float shell=.425-.051*layer;
+  float shell=.374-.079*layer;
   float radius=shell*body+.065*(1.-v)+.068*(1.-.16*layer)*v;
-  float wrap=u*(row==0?.51:.63)*pow(max(.0001,arc),.41)*(1.06-.22*v);
-  radius+=.042*u*arc+.012*breath*v+.005*sin(u*9.+seed*18.)*w;
+  float wrap=u*(row==0?.80:1.48)*pow(max(.0001,arc),.41)*(1.06-.22*v);
+  radius+=.072*u*arc+.012*breath*v+.005*sin(u*9.+seed*18.)*w;
   float y=height*(v-.039*u*u*w)+.029*seed*v;
   vec3 bud=vec3(radius*cos(wrap),y,radius*sin(wrap));
-  float slope=layer;
-  float r=(.96-.107*slope+.045*seed)*v;
-  float lift=.055+.065*slope+.06*seed+.018*breath;
-  float fold=u*u*.101*w;
-  vec3 flower=vec3(r-.009*slope*arc-fold*.24,
-      lift*v+(.067+.018*slope)*arc-.158*arc*v + fold,
-      u*w*(.215-.018*slope)+.028*arc*breath);
+  float r=(row==0?.65:row==1?.96:.87)*v;
+  float lift=.055+.14*layer+.059*seed+.024*breath;
+  float fold=u*u*.095*w;
+  float width=row==0?.112:row==1?.245:.253;
+  vec3 flower=vec3(r-.049*arc-fold*.18,
+      lift*v+(.29+.056*layer)*arc-.27*arc*v-.12*v*v*v+fold,
+      u*w*width+.063*arc*breath);
   vec3 p=mix(bud,flower,f);
   // Maintain the arc length as each tip lifts and rolls out.
   p.y+=f*(1.-f)*v*(.65-.1*layer);
@@ -42,6 +42,17 @@ void main(){
   p.x+=.028*(1.-v);
   a+=mix(1.04,.09,f)*v+.031*sin(t*.51+seed)*v+turn;
   position=vec3(p.x*cos(a)-p.z*sin(a),p.y,p.x*sin(a)+p.z*cos(a));
+  if(i>=9){
+    // Nine fine filaments with rounded amber anthers, facing the viewer.
+    layer=3.;
+    float spread=smoothstep(.34,.91,progress);
+    float theta=float(i)*2.39996+turn;
+    float reach=(.153+.143*seed)*v*v*spread;
+    float head=sin(pi*smoothstep(.79,1.,v));
+    float size=(.006+.026*head)*spread;
+    position=vec3(reach*cos(theta)+u*size,
+      (.45+.14*seed)*v*spread,reach*sin(theta));
+  }
   gl_Position=project(position);
 }`;
 
@@ -57,6 +68,11 @@ float noise(vec2 p){
              mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
 void main(){
+  if(layer>2.5){
+    color=vec4(mix(vec3(1.,.88,.41),vec3(1.,.49,.045),smoothstep(.77,.85,uv.y))+
+      vec3(.12,.25,.16)*exp(-9.*uv.x*uv.x),1.);
+    return;
+  }
   vec3 n=normalize(cross(dFdx(position),dFdy(position)));
   vec3 eye=vec3(0.,sin(view),cos(view));
   float fres=pow(max(0.,1.-abs(dot(n,eye))),2.);
@@ -81,10 +97,13 @@ void main(){
   vec3 ink=vec3(.006,.018,.11)+vec3(.017,.13,.43)*key;
   ink+=vec3(.105,.025,.19)*(.4+.6*sin(3.*u+v*4.+t*.61))*light;
   ink*=.49+.56*smoothstep(.03,.78,v);
-  vec3 ice=mix(vec3(.012,.036,.36),vec3(.035,.69,1.),smoothstep(.42,1.51,light));
-  ice+=vec3(.29,.25,.12)*pow(max(light-.35,0.),2.);
-  ice+=vec3(.09,.19,.41)*core+vec3(.05,.13,.21)*(grain-.45);
-  ice*=.46+.54*lit;
+  float blue=smoothstep(.15,.83,v-.46*u*u+.058*silk);
+  vec3 ice=mix(vec3(.75,.85,.96),vec3(.014,.34,.94),blue);
+  ice=mix(ice,vec3(.01,.84,1.),smoothstep(.8,1.,v));
+  ice*=.37+.40*lit+.25*silk+.12*grain;
+  ice+=vec3(.015,.13,.19)*exp(-75.*abs(u));
+  ice=mix(ice,vec3(.04,.55,.49),core*core);
+  if(layer<.5) ice=vec3(.01,.44,.47)*light;
   vec3 col=mix(ink,ice,energy);
   col+=vec3(.07,.23,.47)*(translucence*.51+fres*.52)*(.48+.52*glimmer);
   col+=vec3(.32,.91,1.)*rim*(.59+.46*glimmer+.16*energy);

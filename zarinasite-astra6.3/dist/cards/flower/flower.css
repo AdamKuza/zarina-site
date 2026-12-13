@@ -153,7 +153,7 @@ h1:not(:empty) { opacity: 1; transform: none }
   transition: opacity 2s, transform 3s;
 }
 #still::after {
-  background-image: url(lotus.webp);
+  background-image: url(lily.webp);
   filter: drop-shadow(0 0 55px #53caff);
   opacity: 0;
   transform: scale(.48);
