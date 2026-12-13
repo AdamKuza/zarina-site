@@ -38,12 +38,19 @@ struct Petal {
   uv=grid;
   var breath=sin(frame.t*1.1+seed*6.);
   var a=1.04719755*f32(i)+1.85+frame.turn;
-  var f=smoothstep(.04+.15*f32(row)+seed*.07,.76+.14*f32(row)+seed*.07,frame.progress);
+  // Tips peel away first. Alternate petals follow as the base relaxes.
+  let delay=.115*f32(row)+.084*seed+.14*(1.-v);
+  let phase=clamp((frame.progress-delay)/.66,0.,1.);
+  let f=phase*phase*(3.-2.*phase);
+  let roll=sin(pi*f);
+  let rest=1.-smoothstep(.04,.77,frame.progress);
   var arc=max(.00001,sin(v*pi));
   var w=pow(arc,.72)*(.83+.29*v);
-  var y=(1.16+.04*seed)*v;
-  var radius=.32*pow(arc,.73)*(1.12-.43*v)+.047-.024*v;
-  var wrap=u*.521*(1.-.83*pow(v,8.));
+  let y=(1.015+.138*f32(row)+.044*seed)*v-.065*u*u*arc;
+  let ridge=.033*cos(2.9*u)+.022*u+.011*breath;
+  let radius=(.39-.06*f32(row)+ridge)*pow(arc,.74)*(1.25-.68*v)
+      +.043+.078*pow(v,5.)*(1.-.85*f32(row));
+  var wrap=u*.511*(1.-.95*pow(v,6.));
   var bud=vec3f(radius*cos(wrap),y,radius*sin(wrap));
   var r=(1.05-.096*layer+.023*seed)*v+.043*(1.-v);
   var lift=.055+.14*layer+.048*seed+.024*breath;
@@ -51,7 +58,11 @@ struct Petal {
   var width=min(.26*w,.559*r);
   var flower=vec3f(r,lift*v+(.29+.056*layer)*arc-.27*arc*v-.12*v*v*v+fold,u*width);
   var p=mix(bud,flower,f);
-  p.y+=f*(1.-f)*v*.53;
+  p.y+=roll*v*(.215+.08*cos(v*pi));
+  p.x+=.145*roll*v*v;
+  p.y+=.045*sin(phase*3.*pi)*f*v*v;
+  // Rotate every horizontal slice together, preserving angular clearance.
+  a+=rest*(1.36*p.y-.62+.055*sin(frame.t*1.3));
   p.y+=w*(.007*sin(11.*u+4.*v+seed*8.)+.009*cos(6.*u-v*6.+frame.t*.55));
   position=vec3f(p.x*cos(a)-p.z*sin(a),p.y,p.x*sin(a)+p.z*cos(a));
   if(i>=6){
@@ -106,6 +117,9 @@ fn noise(p:vec2f)->f32 {
   var ink=vec3f(.006,.018,.11)+vec3f(.017,.13,.43)*key;
   ink+=vec3f(.105,.025,.19)*(.4+.6*sin(3.*u+v*4.+frame.t*.61))*light;
   ink*=.49+.56*smoothstep(.03,.78,v);
+  let seam=exp(-edge*16.);
+  ink+=vec3f(.04,.32,.61)*(seam+.48*tip)*(.46+.54*glimmer);
+  ink+=vec3f(.009,.058,.17)*(.5+.5*cos(u*6.+v*3.))*sin(v*3.14159);
   var blue=smoothstep(.15,.83,v-.46*u*u+.058*silk);
   var ice=mix(vec3f(.75,.85,.96),vec3f(.014,.34,.94),blue);
   ice=mix(ice,vec3f(.01,.84,1.),smoothstep(.8,1.,v));
