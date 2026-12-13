@@ -127,7 +127,7 @@ a { color: inherit }
 }
 .card:focus-visible { outline: 2px solid #a1e5ff; outline-offset: 7px }
 .card:active { cursor: grabbing }
-@media (max-height: 480px) and (min-width: 520px) {
+@media (max-height: 480px) and (min-width: 540px) {
   main { display: flex; justify-content: center; align-items: center; gap: 8vw; padding: 18px }
   h1 { font-size: min(8vw, 13svh) }
   #cards { width: auto }
@@ -136,4 +136,19 @@ a { color: inherit }
 @media (prefers-reduced-motion: reduce) {
   .face::after { animation: none; opacity: .5 }
   .face, .face img, .face span { animation: none; transform: none !important }
+}
+
+/* Keep both covers in reach without scrolling through a tilt gesture. */
+@media (max-width: 539px) {
+  main:has(.card + .card) { gap: 2svh; padding-block: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom)) }
+  #cards:has(.card + .card) { flex-direction: column; align-items: center; gap: 4svh }
+  #cards:has(.card + .card) .card { width: min(68vw, 28svh) }
+  #cards:has(.card + .card) span { font-size: min(8vw, 4svh) }
+}
+@media (min-width: 540px) {
+  #cards:has(.card + .card) .card { width: min(41vw,45svh,356px) }
+}
+@media (max-height: 480px) and (min-width: 540px) {
+  main:has(.card + .card) { display: grid; padding: 8px; gap: 3svh }
+  #cards:has(.card + .card) .card { width: min(39vw,55svh) }
 }

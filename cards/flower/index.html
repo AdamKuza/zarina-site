@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#020613">
+  <title>Лотос · Для Зарины</title>
+  <link rel="icon" href="lotus.webp">
+  <link rel="preload" href="../../menu/script.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="flower.css">
+  <script type="module" src="flower.js"></script>
+</head>
+<body>
+<main>
+  <canvas aria-hidden="true"></canvas>
+  <div id="still" aria-hidden="true" hidden></div>
+  <a href="../../" class="home">Открытки</a>
+  <form autocomplete="off">
+    <label for="words">Пробуди силу цветка</label>
+    <div class="field">
+      <input id="words" type="text" maxlength="80" spellcheck="false"
+             placeholder="Три слова…" aria-describedby="hint" enterkeyhint="done">
+      <button type="submit" aria-label="Пробудить цветок">
+        <svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">
+          <path d="M14 4C15.6 14.5 16.8 16 25 17 16.8 18 15.6 19.5 14 30 12.4 19.5 11.2 18 3 17 11.2 16 12.4 14.5 14 4Z"/>
+          <path d="M25 1Q25.6 6 30 7 25.6 8 25 13 24.4 8 20 7 24.4 6 25 1Z"/>
+        </svg>
+      </button>
+    </div>
+    <div role="status" id="hint"></div>
+  </form>
+  <section id="message" aria-live="polite">
+    <h1></h1>
+    <button id="again" aria-label="Повторить" hidden>
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>
+    </button>
+  </section>
+</main>
+</body>
+</html>
