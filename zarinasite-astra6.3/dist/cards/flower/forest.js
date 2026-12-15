@@ -94,8 +94,8 @@ export function forest(device,pipe,group,buffer,groundCover) {
   }));
   let color,depth,width,height;
   function resize(w,h){
-    const scale=Math.min(1,1000/Math.max(w,h));
-    const x=Math.ceil(w*scale),y=Math.ceil(h*scale);
+    const scale=Math.min(1,1360/Math.max(w,h));
+    const x=Math.max(32,Math.ceil(w*scale/2)*2),y=Math.max(32,Math.ceil(h*scale/2)*2);
     if(width===x && height===y)return false;
     width=x;height=y;
     color?.destroy();depth?.destroy();
@@ -104,7 +104,7 @@ export function forest(device,pipe,group,buffer,groundCover) {
     depth=device.createTexture({size,format:'depth24plus',usage});
     return true;
   }
-  function draw(encoder){
+  function draw(encoder,drawFlower){
     const pass=encoder.beginRenderPass({
       colorAttachments:[{view:color.createView(),loadOp:'clear',clearValue:[0,0,0,0],storeOp:'store'}],
       depthStencilAttachment:{view:depth.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'discard'}
@@ -124,7 +124,8 @@ export function forest(device,pipe,group,buffer,groundCover) {
       pass.setBindGroup(0,cover.group);
       pass.draw(cover.vertices,cover.instances);
     }
+    drawFlower(pass);
     pass.end();
   }
-  return {resize,draw,view:()=>color.createView()};
+  return {resize,draw,view:()=>color.createView(),size:()=>[width,height]};
 }

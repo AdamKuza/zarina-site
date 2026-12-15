@@ -5,7 +5,7 @@ export function scene(w,h,t,progress,look=0) {
     size:[w,h],unit,t,progress,
     view:.14+.84*opening+.021*Math.sin(t*.83),
     turn:.14*Math.sin(t*.41)+.55*opening+.17*Math.sin(opening*Math.PI)+look*.28,
-    center:.21
+    cameraTurn:look*.14
   };
 }
 

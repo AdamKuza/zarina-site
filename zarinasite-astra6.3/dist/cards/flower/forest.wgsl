@@ -46,16 +46,16 @@ struct TreeVertex {
   model.z+=.013*sway*gust+detail.y*.012*flutter;
   let root=vec2f(x,distance);
   let p=vec3f(root.x,groundHeight(root),root.y)+model*height;
-  let dawn=smoothstep(.03,.85,frame.progress);
+  let lamp=flowerLight(p);
   let fog=smoothstep(4.5,29.,distance);
   let leaf=detail.x>0.;
   let exposure=smoothstep(-.2,.83,.30+.47*model.y-.83*model.x+.15*flutter*detail.y);
-  let bark=mix(vec3f(.167,.207,.144),vec3f(.481,.478,.324),clamp(-detail.x,0.,1.));
-  let shadow=vec3f(.106,.262,.154)+.069*seed;
-  let lit=mix(vec3f(.461,.662,.272),vec3f(.632,.756,.339),dawn*.50+seed*.17);
+  let bark=mix(vec3f(.023,.055,.063),vec3f(.114,.139,.161),clamp(-detail.x,0.,1.));
+  let shadow=vec3f(.016,.054,.06)+vec3f(.025,.045,.05)*seed;
+  let lit=mix(vec3f(.064,.163,.161),vec3f(.143,.247,.245),seed*.71);
   let green=mix(shadow,lit,smoothstep(.15,.83,detail.x*.68*exposure));
-  var c=mix(select(bark,green,leaf),vec3f(.572,.726,.532),fog*.81);
-  c+=vec3f(.035,.044,.017)*sin(model.y*11.+seed*21.);
+  var c=mix(select(bark,green,leaf),vec3f(.104,.198,.227),fog*.81);
+  c+=vec3f(.012,.017,.024)*sin(model.y*11.+seed*21.)+vec3f(.021,.123,.209)*lamp;
   return TreeVertex(meadowPosition(p),c,point,select(0.,1.,leaf),1.-fog);
 }
 
