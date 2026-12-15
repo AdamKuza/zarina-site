@@ -1,6 +1,6 @@
 export function scene(w,h,t,progress,look=0) {
   const opening=progress*progress*(3-2*progress);
-  const unit=Math.min(w*.498,h*.323);
+  const unit=Math.min(w*.498,h*.303);
   return {
     size:[w,h],unit,t,progress,
     view:.14+.84*opening+.021*Math.sin(t*.83),

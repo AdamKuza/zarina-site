@@ -1,8 +1,8 @@
-const horizon=.448;
-const cameraHeight=.70;
+const horizon=.407;
+const cameraHeight=.66;
 const farGrass=16.;
 
-const flowerRoot=vec2f(0.,2.85);
+const flowerRoot=vec2f(0.,2.70);
 
 fn meadowWind(p:vec2f)->f32 {
   return sin(frame.t*1.76+p.x*1.55+p.y*1.04)+.35*sin(frame.t*3.2-p.x*1.3+p.y*.52);
@@ -22,11 +22,12 @@ fn rootShadow(p:vec2f)->f32 {
 }
 
 fn groundHeight(p:vec2f)->f32 {
-  let clear=smoothstep(.15,2.4,length(p-vec2f(0.,2.8)));
-  let slope=(p.x+.36*p.y)*.65;
-  let bank=.28*exp(-slope*slope);
-  let roll=.13*sin(p.x*1.1+p.y*.33)+.09*sin(p.y*.78-p.x*.4);
-  return clear*(bank+roll);
+  let edge=pondEdge(p);
+  let basin=mix(pondLevel,0.,smoothstep(0.,.20,edge));
+  let floor=mix(pondLevel,-.28,smoothstep(0.,.65,-edge));
+  let far=smoothstep(11.,25.,p.y);
+  let hills=.26*sin(p.x*.66+p.y*.37)+.15*sin(p.y*.78-p.x*.4);
+  return select(basin,floor,edge<0.)+far*hills;
 }
 
 fn meadowPosition(p:vec3f)->vec4f {
@@ -104,25 +105,45 @@ fn stars(p:vec2f)->f32 {
 fn paintMeadow(uv:vec2f)->vec3f {
   let aspect=frame.size.x/frame.size.y;
   let p=vec2f((uv.x-.5)*aspect,horizon-uv.y);
-  let fogColor=vec3f(.105,.205,.211);
-  if(p.y<0.){
-    let flat=cameraHeight/max(-p.y,.021);
-    let atFlat=vec2f(p.x*flat-frame.cameraTurn,flat);
-    let z=(cameraHeight-groundHeight(atFlat))/max(-p.y,.021);
-    let world=vec2f(p.x*z-frame.cameraTurn,z);
-    let fog=smoothstep(8.,30.,z);
-    var green=fieldColor(world);
-    let rockBank=(1.-smoothstep(.16,1.15,abs(world.x-.45*sin(z*.58)+2.4)))*
-      smoothstep(.30,.75,noise(world*2.7));
-    green=mix(green,vec3f(.134,.152,.162),rockBank*.27);
-    let stroke=noise(world*vec2f(20.,6.)+vec2f(.8*sin(z*9.),0.));
-    let lantern=patrolLighting(vec3f(world.x,groundHeight(world),world.y));
-    green=green*(.91+.14*stroke)*lantern.a+lantern.rgb;
-    return mix(green,fogColor,fog);
+  if(p.y>=0.){
+    return paintSky(p);
   }
+  let angle=max(-p.y,.021);
+  let flat=cameraHeight/angle;
+  let atFlat=vec2f(p.x*flat-frame.cameraTurn,flat);
+  let z=(cameraHeight-groundHeight(atFlat))/angle;
+  let world=vec2f(p.x*z-frame.cameraTurn,z);
+  let fog=smoothstep(8.,30.,z);
+  var green=fieldColor(world);
+  let rockBank=(1.-smoothstep(.16,1.15,abs(world.x-.45*sin(z*.58)+2.4)))*
+    smoothstep(.30,.75,noise(world*2.7));
+  green=mix(green,vec3f(.134,.152,.162),rockBank*.27);
+  let stroke=noise(world*vec2f(20.,6.)+vec2f(.8*sin(z*9.),0.));
+  let clearLength=length((world-vec2f(.14,3.8))*vec2f(.84,.46));
+  let soil=.38*(1.-smoothstep(.64,1.74,clearLength))*(.62+.38*stroke);
+  green=mix(green,vec3f(.073,.104,.080),soil)*(.91+.14*stroke);
+  let pondDepth=(cameraHeight-pondLevel)/angle;
+  let waterPoint=vec2f(p.x*pondDepth-frame.cameraTurn,pondDepth);
+  let waterEdge=pondEdge(waterPoint);
+  let damp=1.-smoothstep(.016,.145,abs(waterEdge));
+  green=mix(green,vec3f(.068,.095,.092)*(.67+.34*stroke),damp*.67);
+  if(waterEdge<.025){
+    let shore=1.-smoothstep(-.014,.016,waterEdge);
+    green=mix(green,pondSurface(waterPoint,waterEdge),shore);
+  }
+  return mix(green,vec3f(.105,.205,.211),fog);
+}
+
+fn moonPosition()->vec2f {
+  let aspect=frame.size.x/frame.size.y;
+  return vec2f(min(.226*aspect,.57),.236);
+}
+
+fn paintSky(p:vec2f)->vec3f {
+  let fogColor=vec3f(.105,.205,.211);
+  let aspect=frame.size.x/frame.size.y;
   let altitude=clamp(p.y/horizon,0.,1.);
-  let moonPosition=vec2f(min(.287*aspect,.52),.337);
-  let lunar=p-moonPosition;
+  let lunar=p-moonPosition();
   let moonDistance=length(lunar);
   var sky=mix(vec3f(.209,.357,.409),vec3f(.015,.028,.084),pow(altitude,.65));
   sky+=vec3f(.10,.19,.32)*exp(-moonDistance*10.);
@@ -135,7 +156,7 @@ fn paintMeadow(uv:vec2f)->vec3f {
   let wind=vec2f(sin(frame.t*.012)*.045,0.);
   let clouds=array(
     softCloud(p-wind,vec2f(-.47,.29),vec2f(.37,.073)),
-    softCloud(p-wind,vec2f(.24,.236),vec2f(.42,.063)),
+    softCloud(p-wind,vec2f(.26,.253),vec2f(.42,.058)),
     softCloud(p-wind,vec2f(.69,.136),vec2f(.29,.042)),
     softCloud(p-wind,vec2f(-.08,.136),vec2f(.32,.048)));
   for(var i=0u;i<4u;i++){
@@ -176,8 +197,14 @@ fn plantRoot(id:u32,rows:u32,columns:u32)->vec2f {
   let side=f32(corner%2u)*2.-1.;
   let gust=meadowWind(root);
   let tuft=noise(root*3.);
-  let nearRoot=.44+.56*smoothstep(.08,.40,distance(root,flowerRoot));
-  let height=(.036+.234*seed*seed)*(.69+.40*tuft)*smoothstep(.0,1.31,root.y)*nearRoot;
+  let edge=pondEdge(root);
+  if(edge<.027){
+    return BranchVertex(vec4f(2.,2.,0.,1.),vec3f(0.));
+  }
+  let meadow=length((root-vec2f(.35,3.6))*vec2f(.89,.46));
+  let closeCrop=mix(.37,1.,smoothstep(.74,1.77,meadow));
+  let shortBank=mix(.38,1.,smoothstep(.04,.40,edge));
+  let height=(.037+.225*seed*seed)*(.69+.40*tuft)*smoothstep(.0,1.11,root.y)*closeCrop*shortBank;
   let bend=level*level*height*(.36+.38*gust+.69*(h-.52));
   let width=(.0028+.0096*h)*(1.-level*level)*side*min(1.,root.y*.95);
   let p=vec3f(root.x+bend+width,groundHeight(root)+height*level,root.y+.03*level*seed);
@@ -187,8 +214,7 @@ fn plantRoot(id:u32,rows:u32,columns:u32)->vec2f {
   let tip=(mix(vec3f(.061,.148,.137),vec3f(.187,.302,.252),light*.84+h*.16)*(1.-.51*shade)
     +vec3f(.042,.208,.31)*beam)*rootShadow(root);
   let base=fieldColor(root)*(.60+.25*seed);
-  let lantern=patrolLighting(p);
-  let plant=mix(base,tip,pow(level,1.2))*(.80+.30*h)*lantern.a+lantern.rgb;
+  let plant=mix(base,tip,pow(level,1.2))*(.80+.30*h);
   let color=mix(plant,vec3f(.112,.214,.214),
     .56*smoothstep(7.,farGrass,root.y));
   return BranchVertex(meadowPosition(p),color);
@@ -199,7 +225,7 @@ fn plantRoot(id:u32,rows:u32,columns:u32)->vec2f {
   let seed=hash(vec2f(f32(id),31.));
   let pick=hash(vec2f(f32(id),97.));
   let density=noise(root*1.41+vec2f(6.,1.))*.76+seed*.52;
-  if(root.y>10.5 || density<.64 || root.y<1.53){
+  if(root.y>10.5 || density<.64 || root.y<1.53 || pondEdge(root)<.054){
     return BranchVertex(vec4f(2.,2.,0.,1.),vec3f(0.));
   }
   let height=(.083+.157*seed)*(.88+.14*sin(root.y*1.6));
