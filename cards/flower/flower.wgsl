@@ -1,7 +1,7 @@
-@group(0) @binding(3) var woods:texture_2d<f32>;
-struct Frame { t:f32, progress:f32, turn:f32, view:f32, unit:f32, center:f32, size:vec2f }
+@group(0) @binding(3) var geometryColor:texture_2d<f32>;
+struct Frame { t:f32, progress:f32, turn:f32, view:f32, unit:f32, cameraTurn:f32, size:vec2f }
 @group(0) @binding(0) var<uniform> frame:Frame;
-@group(0) @binding(1) var petals:texture_2d<f32>;
+@group(0) @binding(1) var bloomMap:texture_2d<f32>;
 @group(0) @binding(2) var linearSampler:sampler;
 
 fn hash(p:vec2f)->f32 {
@@ -9,9 +9,15 @@ fn hash(p:vec2f)->f32 {
   h+=vec3f(dot(h,h.yzx+33.33));
   return fract((h.x+h.y)*h.z);
 }
-fn project(p:vec3f)->vec2f {
-  let z=p.z*cos(frame.view)+p.y*sin(frame.view);
-  return (vec2f(p.x,p.y*cos(frame.view)-p.z*sin(frame.view))/(1.-z*.094)-vec2f(0.,.18))/1.12;
+fn tiltFlower(p:vec3f)->vec3f {
+  let co=cos(frame.view);
+  let si=sin(frame.view);
+  return vec3f(p.x,p.y*co-p.z*si,p.z*co+p.y*si);
+}
+fn flowerWorld(p:vec3f)->vec3f {
+  let size=flowerRoot.y*frame.unit/frame.size.y*.94;
+  return vec3f(flowerRoot.x,groundHeight(flowerRoot)-.023,flowerRoot.y)
+    +size*vec3f(p.x,p.y+.85,-p.z-.065);
 }
 struct Petal {
   @builtin(position) clip:vec4f,
@@ -22,8 +28,9 @@ struct Petal {
 }
 // Plant coordinates stay upright while the flower nods toward the viewer.
 fn stalk(v:f32)->vec3f {
-  let bend=.093*sin(v*5.7)+.031*sin(frame.t*1.14)*v+.022*sin(2.42*frame.t+.9*frame.turn)*(1.-v);
-  return vec3f(bend,-.85+1.12*v,-.065+.065*v);
+  let gust=meadowWind(flowerRoot);
+  let bend=.093*sin(v*5.7)+v*v*(.071*gust+.026*sin(2.42*frame.t-1.7*v));
+  return vec3f(bend,-.85+1.12*v,-.065+.065*v+.029*v*v*gust);
 }
 fn branch(v:f32)->vec3f {
   return stalk(.54)+vec3f(.607*v,.225*v+.092*sin(v*3.14159)+.021*v*sin(frame.t*1.3),-.12*v);
@@ -78,11 +85,8 @@ fn plant(i:i32,u:f32,v:f32,seed:f32)->vec3f {
   uv=grid;
   if(i>=15){
     let pos=plant(i,u,v,seed);
-    let groundTilt=1.-smoothstep(-.73,-.19,pos.y);
-    let projY=(pos.y-.207*(pos.z+.065))/(1.-pos.z*.094);
-    let xy=(vec2f(pos.x/(1.-pos.z*.094),mix(pos.y/(1.-pos.z*.094),projY,groundTilt))-vec2f(0.,.18))/1.12;
     let material=select(select(4.,5.,i==17),6.,i>=18);
-    return Petal(vec4f(xy.x,-xy.y,.5-.25*pos.z,1.),pos,uv,material,seed);
+    return Petal(meadowPosition(flowerWorld(pos)),pos,uv,material,seed);
   }
   var breath=sin(frame.t*1.1+seed*6.);
   var a=1.04719755*f32(i)+1.85+frame.turn;
@@ -124,12 +128,8 @@ fn plant(i:i32,u:f32,v:f32,seed:f32)->vec3f {
     position=vec3f(reach*cos(theta)+u*thickness,
       (.45+.14*seed)*v*spread,reach*sin(theta));
   }
-  let pos=stalk(1.)+.736*vec3f(position.x,position.y*cos(frame.view)-position.z*sin(frame.view),
-    position.z*cos(frame.view)+position.y*sin(frame.view));
-  let z=pos.z;
-  let xy=(pos.xy/(1.-z*.094)-vec2f(0.,.18))/1.12;
-  return Petal(vec4f(xy.x,-xy.y,.5-.25*z,1.),position,uv,layer,seed);
-
+  let pos=stalk(1.)+.736*tiltFlower(position);
+  return Petal(meadowPosition(flowerWorld(pos)),position,uv,layer,seed);
 }
 fn noise(p:vec2f)->f32 {
   let i=floor(p);
@@ -199,7 +199,10 @@ fn noise(p:vec2f)->f32 {
       let cover=smoothstep(.18,.26,v-.12*cos(u*18.85));
       green=mix(green,mix(vec3f(.30,.72,.91),vec3f(.95,1.,1.),.2+.65*energy+.15*silk)+vec3f(.05,.29,.45)*pow(.5+.5*cos(u*18.85),9.),cover);
     }
-    return vec4f(green,1.);
+    let moonlight=mix(vec3f(.125,.33,.41),vec3f(.24,.56,.67),sheen);
+    let lamp=flowerLight(flowerWorld(position));
+    let sparkle=select(vec3f(0.),green*.34,abs(layer-5.)<.5);
+    return vec4f(green*moonlight+lamp*(.36+.64*sheen)*vec3f(.036,.16,.22)+sparkle,1.);
   }
   if(layer>2.5){
     return vec4f(mix(vec3f(1.,.88,.41),vec3f(1.,.49,.045),smoothstep(.77,.85,uv.y))+
@@ -212,44 +215,31 @@ fn noise(p:vec2f)->f32 {
 @vertex fn screen(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
   return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
-fn glow(p:vec2f,m:f32)->vec3f {
-
-  var s=vec2f(.65,0.)*exp2(m)/f32(textureDimensions(petals,0).x);
-  return .25*(textureSampleLevel(petals,linearSampler,p+s,m).rgb+textureSampleLevel(petals,linearSampler,p-s,m).rgb+
-       textureSampleLevel(petals,linearSampler,p+s.yx,m).rgb+textureSampleLevel(petals,linearSampler,p-s.yx,m).rgb);
+fn glow(uv:vec2f,level:f32)->vec3f {
+  let s=vec2f(.7,0.)*exp2(level)/vec2f(textureDimensions(bloomMap,0));
+  return .25*(textureSampleLevel(bloomMap,linearSampler,uv+s,level).rgb+
+    textureSampleLevel(bloomMap,linearSampler,uv-s,level).rgb+
+    textureSampleLevel(bloomMap,linearSampler,uv+s.yx,level).rgb+
+    textureSampleLevel(bloomMap,linearSampler,uv-s.yx,level).rgb);
 }
 
 @fragment fn landscape(@builtin(position) pixel:vec4f)->@location(0) vec4f {
-  let screenUV=pixel.xy/frame.size;
-  let coord=vec2f(pixel.x,frame.size.y-pixel.y);
-  let p=(coord-frame.size*.5)/frame.unit-vec2f(0.,frame.center);
-  let dawn=smoothstep(.03,.85,frame.progress);
-  let burst=frame.progress-.71;
-  let flash=exp(-48.*burst*burst);
-  var c=paintMeadow(screenUV,dawn);
-  let aspect=frame.size.x/frame.size.y;
-  let blur=vec2f(1./aspect,1.)*.0012;
-  let grove=(textureSampleLevel(woods,linearSampler,screenUV,0.)*4.+
-    textureSampleLevel(woods,linearSampler,screenUV+blur,0.)+
-    textureSampleLevel(woods,linearSampler,screenUV-blur,0.)+
-    textureSampleLevel(woods,linearSampler,screenUV+vec2f(blur.x,-blur.y),0.)+
-    textureSampleLevel(woods,linearSampler,screenUV+vec2f(-blur.x,blur.y),0.))/8.;
-  c=c*(1.-grove.a)+grove.rgb;
-  let stemShadow=length((p-vec2f(.055,-.85))*vec2f(2.45,8.5));
-  c*=1.-.33*exp(-stemShadow*stemShadow);
-  c*=1.-.19*smoothstep(.35,.76,length(screenUV-.5));
-  let uv=(p-vec2f(0.,.18))/2.24+.5;
-  if(max(abs(uv.x-.5),abs(uv.y-.5))<.5){
-    let flower=textureSampleLevel(petals,linearSampler,uv,0.);
-    c=mix(c,flower.rgb,flower.a);
-    let m=log2(f32(textureDimensions(petals,0).x)/512.);
-    let shine=glow(uv,3.+m)*.30+glow(uv,5.+m)*.44;
-    c+=shine*(.14+.43*dawn+.17*flash)*
-      smoothstep(0.,.14,.5-max(abs(uv.x-.5),abs(uv.y-.5)))*(1.-.78*flower.a);
-  }
-  let heart=length(p-stalk(1.).xy+vec2f(0.,.105));
-  c+=vec3f(.28,.61,.92)*(.12*dawn+.19*flash)*exp(-3.2*heart);
-  return vec4f(c+vec3f((hash(coord)-.5)*.009),1.);
+  let uv=pixel.xy/frame.size;
+  let geometry=textureSampleLevel(geometryColor,linearSampler,uv,0.);
+  var c=paintMeadow(uv)*(1.-geometry.a)+geometry.rgb;
+  let opening=smoothstep(.04,.90,frame.progress);
+  let shine=glow(uv,2.)*.42+glow(uv,4.)*.74;
+  c+=shine*(.68+.62*opening);
+  c*=1.-.24*smoothstep(.30,.75,length(uv-.5));
+  return vec4f(c+vec3f((hash(pixel.xy)-.5)*.004),1.);
+}
+
+@fragment fn captureBloom(@builtin(position) pixel:vec4f)->@location(0) vec4f {
+  let uv=pixel.xy*2./vec2f(textureDimensions(geometryColor));
+  let c=textureSampleLevel(geometryColor,linearSampler,uv,0.).rgb;
+  let bright=smoothstep(.38,.84,max(c.b,c.g));
+  let hue=smoothstep(.07,.41,c.b-c.r);
+  return vec4f(c*bright*hue,1.);
 }
 
 struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(1) kind:f32, @location(2) local:vec2f }
@@ -258,8 +248,10 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
 
   var i=f32(id);
   var x=hash(vec2f(i,41.)); var y=hash(vec2f(i,13.)); var z=hash(vec2f(i,26.));
-  var dawn=smoothstep(.05,.9,frame.progress);
+  var opening=smoothstep(.05,.9,frame.progress);
   var pulse=.5+.5*sin(frame.t*(.7+z*1.8)+x*39.);
+  let head=meadowPosition(flowerWorld(stalk(1.)));
+  let aim=head.xy/head.w*frame.size/(2.*frame.unit);
   var p:vec2f;
   var radius:f32; var opacity:f32;
   kind=0.;
@@ -270,23 +262,23 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
     p.x+=.056*sin(frame.t*.39+y*33.);
     radius=.006+.019*z*z*z;
     opacity=(.15+.85*pulse*pulse)*(.18+.21*z)*smoothstep(-1.3,-.05,p.y);
-    opacity*=mix(.12,1.,smoothstep(.31+.45*dawn,.57+.48*dawn,length(p-vec2f(0.,frame.center+.42))));
+    opacity*=mix(.12,1.,smoothstep(.31+.45*opening,.57+.48*opening,length(p-aim+vec2f(0.,.21))));
     if((i%31.)==0.){kind=1.; radius*=1.6; opacity*=.7;}
-    if((i%9.)==1.){kind=2.; radius*=4.5; opacity*=.125+.08*dawn;}
+    if((i%9.)==1.){kind=2.; radius*=4.5; opacity*=.125+.08*opening;}
   }else if(i<590.){
     var age=fract(frame.t*(.064+.073*x)+y);
     var a=z*6.283+age*2.85;
     var r=.2+age*(1.4*x+.28);
-    p=vec2f(r*cos(a),frame.center+.03+age*1.57+.26*r*sin(a));
+    p=aim+vec2f(r*cos(a),-.19+age*1.15+.26*r*sin(a));
     radius=.01+.022*z;
-    opacity=sin(age*3.14159)*(.25+.75*pulse)*(.05+.60*dawn);
+    opacity=sin(age*3.14159)*(.25+.75*pulse)*(.05+.60*opening);
     if((i%11.)==1.){kind=1.;radius*=1.4;}
-    if(x>.8){blue=mix(blue,vec3f(1.,.75,.41),dawn);}
+    if(x>.8){blue=mix(blue,vec3f(1.,.75,.41),opening);}
   }else if(i<755.){
     var life=clamp((frame.progress-.38-.19*x)*2.45,0.,1.);
     var a=y*6.283+life*.84;
     p=vec2f(cos(a),sin(a)*.67)*life*(.61+z*1.28);
-    p.y+=frame.center+.46+.54*life;
+    p+=aim+vec2f(0.,.14+.54*life);
     radius=.018+x*.022;
     opacity=.78*sin(life*3.14159);
     kind=1.;
@@ -295,7 +287,8 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
     var a=i*2.39996+frame.turn+.04*sin(frame.t*1.6+i);
     var r=.065+.135*x;
     var stamen=vec3f(r*cos(a),.28+.07*z+.018*sin(2.*frame.t+i),r*sin(a));
-    p=(project(stamen)*1.12+vec2f(0.,.18))*.736+stalk(1.).xy+vec2f(0.,frame.center);
+    let clip=meadowPosition(flowerWorld(stalk(1.)+.736*tiltFlower(stamen)));
+    p=clip.xy/clip.w*frame.size/(2.*frame.unit);
     blue=vec3f(1.,.79,.41);
     radius=.012+.027*z;
     opacity=(.08+.21*pulse)*smoothstep(.72,.97,frame.progress);
@@ -317,6 +310,6 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
 }
 
 @fragment fn reduceLevel(@builtin(position) pixel:vec4f)->@location(0) vec4f {
-  let uv=pixel.xy*2./vec2f(textureDimensions(petals));
-  return textureSampleLevel(petals,linearSampler,uv,0.);
+  let uv=pixel.xy*2./vec2f(textureDimensions(bloomMap));
+  return textureSampleLevel(bloomMap,linearSampler,uv,0.);
 }

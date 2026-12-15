@@ -2,6 +2,25 @@ const horizon=.448;
 const cameraHeight=.70;
 const farGrass=16.;
 
+const flowerRoot=vec2f(0.,2.85);
+
+fn meadowWind(p:vec2f)->f32 {
+  return sin(frame.t*1.76+p.x*1.55+p.y*1.04)+.35*sin(frame.t*3.2-p.x*1.3+p.y*.52);
+}
+
+fn flowerLight(p:vec3f)->f32 {
+  let center=vec3f(flowerRoot.x,.80,flowerRoot.y);
+  let ray=p-center;
+  let intensity=.11+1.5*smoothstep(.15,.94,frame.progress);
+  return intensity*exp(-1.32*dot(ray,ray));
+}
+
+fn rootShadow(p:vec2f)->f32 {
+  let root=(p-flowerRoot)*vec2f(5.2,3.8);
+  let softShadow=(p-flowerRoot-vec2f(-.22,-.11))*vec2f(2.6,4.7);
+  return 1.-.56*exp(-dot(root,root))-.19*exp(-dot(softShadow,softShadow));
+}
+
 fn groundHeight(p:vec2f)->f32 {
   let clear=smoothstep(.15,2.4,length(p-vec2f(0.,2.8)));
   let slope=(p.x+.36*p.y)*.65;
@@ -12,7 +31,7 @@ fn groundHeight(p:vec2f)->f32 {
 
 fn meadowPosition(p:vec3f)->vec4f {
   let aspect=frame.size.x/frame.size.y;
-  let drift=(frame.turn-.18)*.075;
+  let drift=frame.cameraTurn;
   return vec4f(2.*(p.x+drift)/aspect,2.*(p.y-cameraHeight)+p.z*(1.-2.*horizon),p.z-.14,p.z);
 }
 
@@ -48,66 +67,81 @@ fn treeShade(p:vec2f,aspect:f32)->f32 {
   let trunkDistance=3.85+.22;
   let left=vec2f(-aspect*trunkDistance*.38,trunkDistance);
   let right=vec2f(aspect*6.2*.45,6.2);
-  let skew=vec2f(.89,-.59);
+  let skew=vec2f(-.89,-.59);
   let stretch=vec2f(.8,1.52);
   let a=(p-left-skew)*stretch;
   let b=(p-right-skew)*stretch;
   return max(exp(-dot(a,a)),exp(-dot(b,b)));
 }
 
-fn sunlight(p:vec2f,opening:f32)->f32 {
-  let windX=.12*frame.t;
-  let bank=noise(vec2f(p.x*.22+p.y*.08,p.y*.19)+vec2f(windX*.12,0.));
-  let broad=.57+.28*sin(.83*p.x-.72*p.y+1.6)+.34*bank;
-  return smoothstep(.20,1.04,broad+.12*opening);
+fn moonlight(p:vec2f)->f32 {
+  let bank=noise(vec2f(p.x*.22+p.y*.08,p.y*.19)+vec2f(frame.t*.013,0.));
+  let broad=.58+.25*sin(p.x*.61-p.y*.52+1.6)+.28*bank;
+  return smoothstep(.19,1.08,broad);
 }
 
-fn fieldColor(p:vec2f,opening:f32)->vec3f {
-  let sun=sunlight(p,opening);
+fn fieldColor(p:vec2f)->vec3f {
+  let light=moonlight(p);
   let wash=.48*noise(p*1.17)+.29*noise(p*3.86)+.23*noise(p*12.7);
-  let shadow=mix(vec3f(.145,.271,.162),vec3f(.27,.397,.23),wash);
-  let light=mix(vec3f(.42,.619,.228),vec3f(.64,.756,.342),wash);
-  let aspect=frame.size.x/frame.size.y;
-  let shade=treeShade(p,aspect);
-  return mix(shadow,light,.16+.83*sun)*(1.-.40*shade);
+  let shadow=mix(vec3f(.013,.039,.037),vec3f(.042,.083,.061),wash);
+  let lit=mix(vec3f(.041,.114,.10),vec3f(.108,.177,.131),wash);
+  let shade=treeShade(p,frame.size.x/frame.size.y);
+  let lamp=flowerLight(vec3f(p.x,groundHeight(p),p.y));
+  let soil=mix(shadow,lit,.16+.83*light)*(1.-.38*shade)+vec3f(.026,.109,.137)*lamp;
+  return soil*rootShadow(p);
 }
 
-fn paintMeadow(uv:vec2f,opening:f32)->vec3f {
+fn stars(p:vec2f)->f32 {
+  let grid=p*76.;
+  let cell=floor(grid);
+  let jitter=.22+.56*vec2f(hash(cell+21.41),hash(cell+39.71));
+  let dist=length(fract(grid)-jitter);
+  let seed=hash(cell+124.26);
+  let shimmer=.75+.25*sin(frame.t*.84+seed*100.);
+  return shimmer*smoothstep(.86,1.,seed)*(1.-smoothstep(.025,.092+.08*seed,dist));
+}
+
+fn paintMeadow(uv:vec2f)->vec3f {
   let aspect=frame.size.x/frame.size.y;
   let p=vec2f((uv.x-.5)*aspect,horizon-uv.y);
-  let fogColor=vec3f(.648,.744,.531);
+  let fogColor=vec3f(.105,.205,.211);
   if(p.y<0.){
-    let drift=(frame.turn-.18)*.075;
     let flat=cameraHeight/max(-p.y,.021);
-    let atFlat=vec2f(p.x*flat-drift,flat);
+    let atFlat=vec2f(p.x*flat-frame.cameraTurn,flat);
     let z=(cameraHeight-groundHeight(atFlat))/max(-p.y,.021);
-    let world=vec2f(p.x*z-drift,z);
+    let world=vec2f(p.x*z-frame.cameraTurn,z);
     let fog=smoothstep(8.,30.,z);
-    var green=fieldColor(world,opening);
-    let rocks=vec2f(.45*sin(z*.58)-2.4,z);
-    let shale=noise(world*vec2f(2.4,2.9));
-    let bank=(1.-smoothstep(.16,1.15,abs(world.x-rocks.x)))*smoothstep(.3,.75,shale);
-    green=mix(green,vec3f(.546,.562,.436),bank*.29);
+    var green=fieldColor(world);
+    let rockBank=(1.-smoothstep(.16,1.15,abs(world.x-.45*sin(z*.58)+2.4)))*
+      smoothstep(.30,.75,noise(world*2.7));
+    green=mix(green,vec3f(.134,.152,.162),rockBank*.27);
     let stroke=noise(world*vec2f(20.,6.)+vec2f(.8*sin(z*9.),0.));
     green*=.91+.14*stroke;
     return mix(green,fogColor,fog);
   }
   let altitude=clamp(p.y/horizon,0.,1.);
-  let sunx=-min(.39*aspect,.71);
-  let sun=distance(p,vec2f(sunx,.415));
-  var sky=mix(vec3f(.829,.899,.766),vec3f(.325,.645,.806),pow(altitude,.74));
-  sky+=vec3f(.19,.16,.092)*exp(-sun*4.8)*(.48+.48*opening);
+  let moonPosition=vec2f(min(.287*aspect,.52),.337);
+  let lunar=p-moonPosition;
+  let moonDistance=length(lunar);
+  var sky=mix(vec3f(.209,.357,.409),vec3f(.015,.028,.084),pow(altitude,.65));
+  sky+=vec3f(.10,.19,.32)*exp(-moonDistance*10.);
+  sky+=vec3f(.16,.27,.39)*exp(-moonDistance*26.);
+  sky+=vec3f(.61,.76,1.)*stars(p)*smoothstep(.05,.24,p.y)*(1.-exp(-moonDistance*16.));
+  let radius=clamp(aspect*.049,.024,.036);
+  let moon=1.-smoothstep(radius-.0014,radius+.0016,moonDistance);
+  let mare=.62*noise(lunar*109.)+.38*noise(lunar*277.);
+  sky=mix(sky,mix(vec3f(.685,.779,.861),vec3f(.99,.976,.886),smoothstep(.21,.75,mare)),moon);
   let wind=vec2f(sin(frame.t*.012)*.045,0.);
   let clouds=array(
-    softCloud(p-wind,vec2f(-.44,.324),vec2f(.34,.101)),
-    softCloud(p-wind,vec2f(.24,.341),vec2f(.36,.091)),
-    softCloud(p-wind,vec2f(.68,.207),vec2f(.28,.047)),
-    softCloud(p-wind,vec2f(-.085,.211),vec2f(.29,.048)),
-    softCloud(p-wind,vec2f(-.56,.127),vec2f(.32,.036)));
-  for(var i=0u;i<5u;i++){
+    softCloud(p-wind,vec2f(-.47,.29),vec2f(.37,.073)),
+    softCloud(p-wind,vec2f(.24,.236),vec2f(.42,.063)),
+    softCloud(p-wind,vec2f(.69,.136),vec2f(.29,.042)),
+    softCloud(p-wind,vec2f(-.08,.136),vec2f(.32,.048)));
+  for(var i=0u;i<4u;i++){
     let cloud=clouds[i];
-    let ivory=mix(vec3f(.692,.791,.826),vec3f(.993,.98,.887),cloud.y);
-    sky=mix(sky,ivory,cloud.x*(.72+.18*opening));
+    let edge=cloud.y*exp(-moonDistance*5.2);
+    let silver=mix(vec3f(.063,.107,.194),vec3f(.37,.51,.64),edge);
+    sky=mix(sky,silver,cloud.x*.68);
   }
   let ridgeFar=.087+ridgeHeight(p.x,.17)+.068*exp(-14.*(p.x-.64)*(p.x-.64));
   let ridgeMiddle=.044+ridgeHeight(p.x,-.42)*.61+.022*hillLine(4.5*p.x+2.7,4.2);
@@ -115,9 +149,9 @@ fn paintMeadow(uv:vec2f,opening:f32)->vec3f {
   let veins=noise(vec2f(p.x*39.+p.y*35.,p.y*92.));
   let debris=noise(vec2f(p.x*18.+p.y*34.,p.y*41.));
   let face=.83+.11*veins+.13*smoothstep(.28,.77,debris);
-  let far=mix(vec3f(.676,.802,.805),vec3f(.489,.66,.738)*face,smoothstep(.012,.19,p.y));
-  let middle=mix(vec3f(.641,.763,.672),vec3f(.412,.579,.562)*face,smoothstep(.0,.11,p.y));
-  let near=mix(fogColor,vec3f(.495,.665,.436)*face,smoothstep(.0,.064,p.y));
+  let far=mix(vec3f(.174,.278,.358),vec3f(.106,.182,.284)*face,smoothstep(.012,.19,p.y));
+  let middle=mix(vec3f(.134,.237,.281),vec3f(.068,.135,.211)*face,smoothstep(.0,.11,p.y));
+  let near=mix(fogColor,vec3f(.061,.154,.193)*face,smoothstep(.0,.064,p.y));
   sky=mix(sky,far,1.-smoothstep(ridgeFar-.002,ridgeFar+.001,p.y));
   sky=mix(sky,middle,1.-smoothstep(ridgeMiddle-.0017,ridgeMiddle+.001,p.y));
   sky=mix(sky,near,1.-smoothstep(ridgeNear-.0012,ridgeNear+.001,p.y));
@@ -139,18 +173,20 @@ fn plantRoot(id:u32,rows:u32,columns:u32)->vec2f {
   let h=hash(vec2f(f32(id),6.));
   let level=f32(corner/2u)/3.;
   let side=f32(corner%2u)*2.-1.;
-  let opening=smoothstep(.08,.92,frame.progress);
-  let gust=sin(frame.t*1.76+root.x*1.55+root.y*1.04)+.35*sin(frame.t*3.2-root.x*1.3+root.y*.52);
+  let gust=meadowWind(root);
   let tuft=noise(root*3.);
-  let height=(.036+.234*seed*seed)*(.69+.40*tuft)*smoothstep(.0,1.31,root.y);
+  let nearRoot=.44+.56*smoothstep(.08,.40,distance(root,flowerRoot));
+  let height=(.036+.234*seed*seed)*(.69+.40*tuft)*smoothstep(.0,1.31,root.y)*nearRoot;
   let bend=level*level*height*(.36+.38*gust+.69*(h-.52));
   let width=(.0028+.0096*h)*(1.-level*level)*side*min(1.,root.y*.95);
   let p=vec3f(root.x+bend+width,groundHeight(root)+height*level,root.y+.03*level*seed);
-  let sun=sunlight(root,opening);
+  let light=moonlight(root);
   let shade=treeShade(root,frame.size.x/frame.size.y);
-  let tip=mix(vec3f(.328,.569,.245),vec3f(.769,.86,.493),sun*.84+h*.16)*(1.-.52*shade);
-  let base=fieldColor(root,opening)*(.60+.25*seed);
-  let color=mix(mix(base,tip,pow(level,1.2))*(.80+.30*h),vec3f(.592,.72,.432),
+  let beam=flowerLight(p);
+  let tip=(mix(vec3f(.061,.148,.137),vec3f(.187,.302,.252),light*.84+h*.16)*(1.-.51*shade)
+    +vec3f(.042,.208,.31)*beam)*rootShadow(root);
+  let base=fieldColor(root)*(.60+.25*seed);
+  let color=mix(mix(base,tip,pow(level,1.2))*(.80+.30*h),vec3f(.112,.214,.214),
     .56*smoothstep(7.,farGrass,root.y));
   return BranchVertex(meadowPosition(p),color);
 }
@@ -166,10 +202,9 @@ fn plantRoot(id:u32,rows:u32,columns:u32)->vec2f {
   let height=(.083+.157*seed)*(.88+.14*sin(root.y*1.6));
   let radius=(.026+.024*seed)*select(1.,.72,pick>.84);
   let ground=groundHeight(root);
-  let gust=sin(frame.t*1.21+root.x*2.3+root.y)*height*.22;
+  let gust=meadowWind(root)*height*.22;
   let head=vec3f(root.x+gust,ground+height,root.y);
-  let opening=smoothstep(.10,.94,frame.progress);
-  let sun=sunlight(root,opening);
+  let sun=moonlight(root);
   var p=head;
   var c=vec3f(.645,.49,.078);
   if(vertex<6u){
@@ -209,6 +244,8 @@ fn plantRoot(id:u32,rows:u32,columns:u32)->vec2f {
       c=color*(.75+.17*local.y+.09*sin(a+.7)+.09*sun);
     }
   }
-  c=mix(c,vec3f(.63,.72,.37),smoothstep(5.,11.,root.y)*.55);
+  c*=vec3f(.32,.48,.60)*(.77+.23*sun);
+  c+=vec3f(.027,.149,.21)*flowerLight(p);
+  c=mix(c,vec3f(.118,.214,.215),smoothstep(5.,11.,root.y)*.55);
   return BranchVertex(meadowPosition(p),c);
 }

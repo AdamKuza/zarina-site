@@ -12,7 +12,7 @@
 * { box-sizing: border-box }
 body {
   margin: 0;
-  background: #264638;
+  background: #091224;
   color: #effbff;
   font: 16px system-ui, sans-serif;
   overflow: hidden;
@@ -41,8 +41,8 @@ canvas, #still {
 .home, #again {
   position: absolute;
   top: max(env(safe-area-inset-top), clamp(18px, 3vw, 36px));
-  border: 1px solid #effad485;
-  background: #263e315c;
+  border: 1px solid #bdd9f05c;
+  background: #132842a1;
   height: 44px;
   border-radius: 30px;
 }
@@ -58,7 +58,7 @@ canvas, #still {
   padding: 0;
 }
 #again svg { vertical-align: middle }
-.home:hover, #again:hover { background: #263e3185 }
+.home:hover, #again:hover { background: #214968ab }
 form, h1 {
   position: absolute;
   top: 71%;
@@ -78,14 +78,14 @@ h1 {
   margin: clamp(10px,2cqh,24px) auto 0;
   width: min(82vw, 384px);
   border-radius: 40px;
-  box-shadow: inset 0 1px 0 #eaf1b650, inset 0 0 20px #9acf7b37, 0 0 25px #172d2270;
-  background: linear-gradient(172deg, #304c34d9, #182f25d9 72%, #36533abc);
-  border: 1px solid #e5edb19c;
+  box-shadow: inset 0 1px 0 #c4f0ff50, inset 0 0 20px #9ac6ef3a, 0 0 25px #172d2270;
+  background: linear-gradient(172deg, #183146e8, #101d31e8 72%, #183447d9);
+  border: 1px solid #c3e6fb8a;
   transition: box-shadow .4s, border-color .4s;
 }
 .field:focus-within {
-  border-color: #f4f4cf;
-  box-shadow: inset 0 0 14px #b8ed8c45, 0 0 26px #274831a8;
+  border-color: #e4f6ff;
+  box-shadow: inset 0 0 14px #98ddff45, 0 0 26px #274831a8;
 }
 input {
   display: block;
@@ -130,7 +130,7 @@ h1:not(:empty) { opacity: 1; transform: none }
 #still {
   --bud: url(meadow-wide-0.webp);
   --bloom: url(meadow-wide-1.webp);
-  background: #264638;
+  background: #091224;
 }
 @media (orientation: portrait) {
   #still {

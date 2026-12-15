@@ -22,7 +22,7 @@ export async function webgpu(canvas,onLost) {
     });
   }
   const depthStencil={format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'};
-  const [trees,grass,wildflowers,flower,reduce,landscape,dust]=await Promise.all([
+  const [trees,grass,wildflowers,flower,capture,reduce,landscape,dust]=await Promise.all([
     pipeline('wind','paintedTree','rgba8unorm',{
       buffers:[{arrayStride:24,attributes:[{shaderLocation:0,format:'float32x3',offset:0},
         {shaderLocation:1,format:'float32x3',offset:12}]}],depthStencil
@@ -32,6 +32,7 @@ export async function webgpu(canvas,onLost) {
     pipeline('shape','silkMaterial','rgba8unorm',{
       buffers:[{arrayStride:8,attributes:[{shaderLocation:0,format:'float32x2',offset:0}]}],depthStencil
     }),
+    pipeline('screen','captureBloom','rgba8unorm'),
     pipeline('screen','reduceLevel','rgba8unorm'),
     pipeline('screen','landscape',format),
     pipeline('dust','sparkle',format,{primitive:{topology:'triangle-strip'}},
@@ -59,11 +60,6 @@ export async function webgpu(canvas,onLost) {
   const foliage=geometry(14,24);
   const frame=new Float32Array(8);
   const uniform={buffer:buffer(frame,GPUBufferUsage.UNIFORM)};
-  const n=Math.min(1024,Math.max(640,Math.ceil(Math.min(canvas.width,canvas.height)/64)*64));
-  const usage=GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING;
-  const texture=device.createTexture({size:[n,n],format:'rgba8unorm',mipLevelCount:7,usage});
-  const flowerView=texture.createView();
-  const depth=device.createTexture({size:[n,n],format:'depth24plus',usage:GPUTextureUsage.RENDER_ATTACHMENT}).createView();
   const linear=device.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear'});
   const bind=(pipe,...resources)=>device.createBindGroup({
     layout:pipe.getBindGroupLayout(0),
@@ -75,31 +71,42 @@ export async function webgpu(canvas,onLost) {
     {pipeline:wildflowers,group:bind(wildflowers,uniform),vertices:69,instances:480}
   ]);
   const dustGroup=bind(dust,uniform);
-  const levels=Array.from({length:7},(_,baseMipLevel)=>texture.createView({baseMipLevel,mipLevelCount:1}));
-  const mipGroups=levels.slice(0,-1).map(view=>bind(reduce,null,view,linear));
-  let landscapeGroup;
+  let bloomTexture, levels, mipGroups, bloomGroup, landscapeGroup;
   return (time,progress,look)=>{
     const s=scene(canvas.width,canvas.height,time,progress,look);
-    frame.set([time,progress,s.turn,s.view,s.unit,s.center,...s.size]);
+    frame.set([time,progress,s.turn,s.view,s.unit,s.cameraTurn,...s.size]);
     const encoder=device.createCommandEncoder();
     if(woodland.resize(canvas.width,canvas.height)){
-      landscapeGroup=bind(landscape,uniform,flowerView,linear,woodland.view());
+      const world=woodland.view();
+      const [width,height]=woodland.size();
+      bloomTexture?.destroy();
+      bloomTexture=device.createTexture({
+        size:[width/2,height/2],format:'rgba8unorm',mipLevelCount:5,
+        usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING
+      });
+      levels=Array.from({length:5},(_,baseMipLevel)=>bloomTexture.createView({baseMipLevel,mipLevelCount:1}));
+      bloomGroup=bind(capture,null,null,linear,world);
+      mipGroups=levels.slice(0,-1).map(view=>bind(reduce,null,view,linear));
+      landscapeGroup=bind(landscape,uniform,bloomTexture.createView(),linear,world);
     }
     device.queue.writeBuffer(uniform.buffer,0,frame);
-    woodland.draw(encoder);
-    function start(view,pipe,group,withDepth=false){
+    woodland.draw(encoder,pass=>{
+      pass.setPipeline(flower);
+      pass.setBindGroup(0,petalsGroup);
+      blossom(pass,15,0);
+      foliage(pass,petals-15,15);
+    });
+    function start(view,pipe,group){
       const pass=encoder.beginRenderPass({
-        colorAttachments:[{view,loadOp:'clear',clearValue:[0,0,0,0],storeOp:'store'}],
-        depthStencilAttachment:withDepth?{view:depth,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'discard'}:undefined
+        colorAttachments:[{view,loadOp:'clear',clearValue:[0,0,0,0],storeOp:'store'}]
       });
       pass.setPipeline(pipe);
       pass.setBindGroup(0,group);
       return pass;
     }
-    const surface=start(levels[0],flower,petalsGroup,true);
-    blossom(surface,15,0);
-    foliage(surface,petals-15,15);
-    surface.end();
+    const highlights=start(levels[0],capture,bloomGroup);
+    highlights.draw(3);
+    highlights.end();
     for(let i=0;i<mipGroups.length;i++){
       const pass=start(levels[i+1],reduce,mipGroups[i]);
       pass.draw(3);
