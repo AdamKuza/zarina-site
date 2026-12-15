@@ -23,7 +23,7 @@ export async function webgpu(canvas,onLost) {
   }
   const depthStencil={format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'};
   const [trees,grass,wildflowers,flower,reduce,landscape,dust]=await Promise.all([
-    pipeline('wind','foliage','rgba8unorm',{
+    pipeline('wind','paintedTree','rgba8unorm',{
       buffers:[{arrayStride:24,attributes:[{shaderLocation:0,format:'float32x3',offset:0},
         {shaderLocation:1,format:'float32x3',offset:12}]}],depthStencil
     }),
@@ -71,7 +71,7 @@ export async function webgpu(canvas,onLost) {
   });
   const petalsGroup=bind(flower,uniform);
   const woodland=forest(device,trees,bind(trees,uniform),buffer,[
-    {pipeline:grass,group:bind(grass,uniform),vertices:6,instances:13200},
+    {pipeline:grass,group:bind(grass,uniform),vertices:8,instances:20160},
     {pipeline:wildflowers,group:bind(wildflowers,uniform),vertices:69,instances:480}
   ]);
   const dustGroup=bind(dust,uniform);
