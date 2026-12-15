@@ -271,7 +271,7 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
     radius=.006+.019*z*z*z;
     opacity=(.15+.85*pulse*pulse)*(.18+.21*z)*smoothstep(-1.3,-.05,p.y);
     opacity*=mix(.12,1.,smoothstep(.31+.45*dawn,.57+.48*dawn,length(p-vec2f(0.,frame.center+.42))));
-    if((i%21.)==0.){kind=1.; radius*=2.6;}
+    if((i%31.)==0.){kind=1.; radius*=1.6; opacity*=.7;}
     if((i%9.)==1.){kind=2.; radius*=4.5; opacity*=.125+.08*dawn;}
   }else if(i<590.){
     var age=fract(frame.t*(.064+.073*x)+y);
@@ -279,8 +279,8 @@ struct Mote { @builtin(position) clip:vec4f, @location(0) tint:vec4f, @location(
     var r=.2+age*(1.4*x+.28);
     p=vec2f(r*cos(a),frame.center+.03+age*1.57+.26*r*sin(a));
     radius=.01+.022*z;
-    opacity=sin(age*3.14159)*(.25+.75*pulse)*(.12+dawn);
-    if((i%6.)==1.){kind=1.;radius*=1.8;}
+    opacity=sin(age*3.14159)*(.25+.75*pulse)*(.05+.60*dawn);
+    if((i%11.)==1.){kind=1.;radius*=1.4;}
     if(x>.8){blue=mix(blue,vec3f(1.,.75,.41),dawn);}
   }else if(i<755.){
     var life=clamp((frame.progress-.38-.19*x)*2.45,0.,1.);
