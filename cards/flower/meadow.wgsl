@@ -116,7 +116,8 @@ fn paintMeadow(uv:vec2f)->vec3f {
       smoothstep(.30,.75,noise(world*2.7));
     green=mix(green,vec3f(.134,.152,.162),rockBank*.27);
     let stroke=noise(world*vec2f(20.,6.)+vec2f(.8*sin(z*9.),0.));
-    green*=.91+.14*stroke;
+    let lantern=patrolLighting(vec3f(world.x,groundHeight(world),world.y));
+    green=green*(.91+.14*stroke)*lantern.a+lantern.rgb;
     return mix(green,fogColor,fog);
   }
   let altitude=clamp(p.y/horizon,0.,1.);
@@ -186,7 +187,9 @@ fn plantRoot(id:u32,rows:u32,columns:u32)->vec2f {
   let tip=(mix(vec3f(.061,.148,.137),vec3f(.187,.302,.252),light*.84+h*.16)*(1.-.51*shade)
     +vec3f(.042,.208,.31)*beam)*rootShadow(root);
   let base=fieldColor(root)*(.60+.25*seed);
-  let color=mix(mix(base,tip,pow(level,1.2))*(.80+.30*h),vec3f(.112,.214,.214),
+  let lantern=patrolLighting(p);
+  let plant=mix(base,tip,pow(level,1.2))*(.80+.30*h)*lantern.a+lantern.rgb;
+  let color=mix(plant,vec3f(.112,.214,.214),
     .56*smoothstep(7.,farGrass,root.y));
   return BranchVertex(meadowPosition(p),color);
 }

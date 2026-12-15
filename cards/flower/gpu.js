@@ -1,4 +1,5 @@
 import { forest } from './forest.js';
+import { landmarks, landmarkLayout } from './landmarks.js';
 import { mesh, petals, scene } from './model.js';
 
 export async function webgpu(canvas,onLost) {
@@ -7,7 +8,7 @@ export async function webgpu(canvas,onLost) {
   if (!adapter) return null;
   const device=await adapter.requestDevice();
   const format=gpu.getPreferredCanvasFormat();
-  const parts=await Promise.all(['flower','forest','meadow'].map(async name=>{
+  const parts=await Promise.all(['flower','forest','meadow','landmarks'].map(async name=>{
     const response=await fetch(new URL('./'+name+'.wgsl',import.meta.url));
     if(!response.ok) throw Error(name+' shader unavailable');
     return response.text();
@@ -22,7 +23,7 @@ export async function webgpu(canvas,onLost) {
     });
   }
   const depthStencil={format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'};
-  const [trees,grass,wildflowers,flower,capture,reduce,landscape,dust]=await Promise.all([
+  const [trees,grass,wildflowers,flower,capture,reduce,landscape,dust,landmarkPipeline,moveSentinels]=await Promise.all([
     pipeline('wind','paintedTree','rgba8unorm',{
       buffers:[{arrayStride:24,attributes:[{shaderLocation:0,format:'float32x3',offset:0},
         {shaderLocation:1,format:'float32x3',offset:12}]}],depthStencil
@@ -36,7 +37,9 @@ export async function webgpu(canvas,onLost) {
     pipeline('screen','reduceLevel','rgba8unorm'),
     pipeline('screen','landscape',format),
     pipeline('dust','sparkle',format,{primitive:{topology:'triangle-strip'}},
-      {color:additive,alpha:additive})
+      {color:additive,alpha:additive}),
+    pipeline('landmarkShape','landmarkMaterial','rgba8unorm',{buffers:[landmarkLayout],depthStencil}),
+    device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'moveSentinels'}})
   ]);
   const context=canvas.getContext('webgpu');
   context.configure({device,format,alphaMode:'opaque'});
@@ -66,8 +69,12 @@ export async function webgpu(canvas,onLost) {
     entries:resources.map((resource,binding)=>({binding,resource})).filter(e=>e.resource)
   });
   const petalsGroup=bind(flower,uniform);
+  const ruins=landmarks(device,buffer);
+  const poseBuffer={buffer:ruins.poses};
+  const locomotionGroup=bind(moveSentinels,uniform,null,null,null,poseBuffer);
+  const ruinsGroup=bind(landmarkPipeline,uniform,null,null,null,null,poseBuffer);
   const woodland=forest(device,trees,bind(trees,uniform),buffer,[
-    {pipeline:grass,group:bind(grass,uniform),vertices:8,instances:20160},
+    {pipeline:grass,group:bind(grass,uniform,null,null,null,null,poseBuffer),vertices:8,instances:20160},
     {pipeline:wildflowers,group:bind(wildflowers,uniform),vertices:69,instances:480}
   ]);
   const dustGroup=bind(dust,uniform);
@@ -87,10 +94,18 @@ export async function webgpu(canvas,onLost) {
       levels=Array.from({length:5},(_,baseMipLevel)=>bloomTexture.createView({baseMipLevel,mipLevelCount:1}));
       bloomGroup=bind(capture,null,null,linear,world);
       mipGroups=levels.slice(0,-1).map(view=>bind(reduce,null,view,linear));
-      landscapeGroup=bind(landscape,uniform,bloomTexture.createView(),linear,world);
+      landscapeGroup=bind(landscape,uniform,bloomTexture.createView(),linear,world,null,poseBuffer);
     }
     device.queue.writeBuffer(uniform.buffer,0,frame);
+    const motion=encoder.beginComputePass();
+    motion.setPipeline(moveSentinels);
+    motion.setBindGroup(0,locomotionGroup);
+    motion.dispatchWorkgroups(1);
+    motion.end();
     woodland.draw(encoder,pass=>{
+      pass.setPipeline(landmarkPipeline);
+      pass.setBindGroup(0,ruinsGroup);
+      ruins.draw(pass);
       pass.setPipeline(flower);
       pass.setBindGroup(0,petalsGroup);
       blossom(pass,15,0);
