@@ -12,7 +12,7 @@
 * { box-sizing: border-box }
 body {
   margin: 0;
-  background: #020613;
+  background: #264638;
   color: #effbff;
   font: 16px system-ui, sans-serif;
   overflow: hidden;
@@ -33,7 +33,7 @@ canvas, #still {
   touch-action: pinch-zoom;
 }
 .home, button {
-  color: #d7edff;
+  color: #fcf8df;
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -41,8 +41,8 @@ canvas, #still {
 .home, #again {
   position: absolute;
   top: max(env(safe-area-inset-top), clamp(18px, 3vw, 36px));
-  border: 1px solid #d5ecff38;
-  background: #c9e6ff08;
+  border: 1px solid #effad485;
+  background: #263e315c;
   height: 44px;
   border-radius: 30px;
 }
@@ -58,7 +58,7 @@ canvas, #still {
   padding: 0;
 }
 #again svg { vertical-align: middle }
-.home:hover, #again:hover { background: #c9e6ff22 }
+.home:hover, #again:hover { background: #263e3185 }
 form, h1 {
   position: absolute;
   top: 71%;
@@ -78,14 +78,14 @@ h1 {
   margin: clamp(10px,2cqh,24px) auto 0;
   width: min(82vw, 384px);
   border-radius: 40px;
-  box-shadow: inset 0 1px 0 #c6f4ff4a, inset 0 0 20px #448eff18, 0 0 25px #0e77ff24;
-  background: linear-gradient(172deg, #10274acf, #061129b8 72%, #163659a3);
-  border: 1px solid #75bfff85;
+  box-shadow: inset 0 1px 0 #eaf1b650, inset 0 0 20px #9acf7b37, 0 0 25px #172d2270;
+  background: linear-gradient(172deg, #304c34d9, #182f25d9 72%, #36533abc);
+  border: 1px solid #e5edb19c;
   transition: box-shadow .4s, border-color .4s;
 }
 .field:focus-within {
-  border-color: #9deaff;
-  box-shadow: inset 0 0 14px #37baff33, 0 0 26px #1059ffaa;
+  border-color: #f4f4cf;
+  box-shadow: inset 0 0 14px #b8ed8c45, 0 0 26px #274831a8;
 }
 input {
   display: block;
@@ -101,9 +101,9 @@ input {
   height: clamp(46px,7cqh,60px);
   font: 500 24px Cormorant, Georgia, serif;
 }
-input::placeholder { color: #b7cde4; opacity: .9 }
+input::placeholder { color: #e5e9d1; opacity: .9 }
 button:focus-visible, a:focus-visible { outline: 2px solid #c1eaff }
-#hint { margin-top: 9px; color: #d1eaff; font-size: 14px }
+#hint { margin-top: 9px; color: #f6f7df; font-size: 14px; text-shadow: 0 1px 5px #13291d }
 form[inert] { opacity: 0; transform: translateY(15px); pointer-events: none }
 h1 {
   top: 78%;
@@ -126,23 +126,23 @@ h1:not(:empty) { opacity: 1; transform: none }
   .home, #again { top: 6px }
 }
 
-/* Full-scene stills retain the lake when WebGPU is unavailable. */
+/* Full-scene stills match the meadow on devices without WebGPU. */
 #still {
-  --night: url(lake-wide-0.webp);
-  --bloom: url(lake-wide-1.webp);
-  background: #020613;
+  --bud: url(meadow-wide-0.webp);
+  --bloom: url(meadow-wide-1.webp);
+  background: #264638;
 }
 @media (orientation: portrait) {
   #still {
-    --night: url(lake-tall-0.webp);
-    --bloom: url(lake-tall-1.webp);
+    --bud: url(meadow-tall-0.webp);
+    --bloom: url(meadow-tall-1.webp);
   }
 }
 #still::before, #still::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: center / cover no-repeat var(--night);
+  background: center / cover no-repeat var(--bud);
   transition: opacity 2s;
 }
 #still::after { background-image: var(--bloom); opacity: 0 }

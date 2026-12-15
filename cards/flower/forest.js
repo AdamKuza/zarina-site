@@ -31,6 +31,23 @@ function tree(seed, pine) {
     vertex(point(p,a,len,rise),shade*1.16,1,phase);
     indices.push(i,i+1,i+2,i+1,i+2,i+3);
   }
+  function crown(origin,angle,radius){
+    const base=vertex(point(origin,angle,radius*.19,radius*.63),1.25,.5,angle);
+    const sides=7, phase=random()*6.28;
+    for(let i=0;i<sides;i++){
+      const a=i*6.283185/sides;
+      const r=radius*(.68+.46*random());
+      const light=.84+.26*Math.cos(a-2.7)+.21*random();
+      vertex(point(origin,a,r,radius*(.05+.28*random())),light,.9,phase);
+      vertex(point(origin,a+.21,r*.79,-radius*(.23+.28*random())),light*.77,.68,phase);
+      const top=base+1+2*i,next=base+1+2*((i+1)%sides);
+      indices.push(base,top,next,top,top+1,next,top+1,next+1,next);
+    }
+    const foot=vertex(point(origin,angle,0,-radius*.48),.5,.4,phase);
+    for(let i=0;i<sides;i++){
+      indices.push(foot,base+2+2*i,base+2+2*((i+1)%sides));
+    }
+  }
   let p=[0,0,0];
   const count=pine?35:13;
   for(let i=0;i<count;i++){
@@ -55,11 +72,12 @@ function tree(seed, pine) {
         const dir=a+(j-1.5)*.8;
         const tip=point(joint,dir,length*.69,.046+random()*.088);
         wood(joint,tip,.005,.001);
+        crown(tip,dir,(.079+.042*random())*(1.12-.43*v));
         for(let k=0;k<8;k++){
           const angle=dir+k*2.4;
           const root=point(tip,angle,.012+random()*.076,random()*.076-.039);
           wood(tip,root,.0018,.0006);
-          for(let l=0;l<6;l++)leaf(root,angle+l*2.4,.022+random()*.043,random()*.072-.056,.01+random()*.012);
+          for(let l=0;l<4;l++)leaf(root,angle+l*2.4,.022+random()*.043,random()*.072-.056,.01+random()*.012);
         }
       }
     }
@@ -67,7 +85,7 @@ function tree(seed, pine) {
   return {vertices:new Float32Array(data),indices:new Uint16Array(indices)};
 }
 
-export function forest(device,pipe,group,buffer) {
+export function forest(device,pipe,group,buffer,groundCover) {
   const models=[tree(426,true),tree(372,false),tree(731,false)].map(({vertices,indices})=>({
     grid:buffer(vertices,GPUBufferUsage.VERTEX),index:buffer(indices,GPUBufferUsage.INDEX),count:indices.length
   }));
@@ -90,13 +108,18 @@ export function forest(device,pipe,group,buffer) {
     });
     pass.setPipeline(pipe);
     pass.setBindGroup(0,group);
-    const counts=[76,2,2];
+    const counts=[30,10,10];
     let first=0;
     for(const [i,model] of models.entries()){
       pass.setVertexBuffer(0,model.grid);
       pass.setIndexBuffer(model.index,'uint16');
-      pass.drawIndexed(model.count,counts[i]*2,0,0,first);
-      first+=counts[i]*2;
+      pass.drawIndexed(model.count,counts[i],0,0,first);
+      first+=counts[i];
+    }
+    for(const cover of groundCover){
+      pass.setPipeline(cover.pipeline);
+      pass.setBindGroup(0,cover.group);
+      pass.draw(cover.vertices,cover.instances);
     }
     pass.end();
   }
