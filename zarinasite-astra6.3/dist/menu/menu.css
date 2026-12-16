@@ -1,3 +1,17 @@
+.face .wip {
+  position: absolute;
+  top: 6%;
+  right: 7%;
+  padding: .23em .7em;
+  border: 1px solid #ffdc92aa;
+  border-radius: 2em;
+  background: #101933e6;
+  color: #ffe2a6;
+  font: 600 clamp(13px, 1.8svh, 16px)/1.2 system-ui, sans-serif;
+  text-decoration: none;
+  transform: translateZ(16px);
+}
+
 @font-face {
   font-family: Cormorant;
   src: url(cormorant.woff) format("woff");
