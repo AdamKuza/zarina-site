@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111738">
+  <title>Бумажный голубь · Для Зарины</title>
+  <link rel="icon" href="dove.webp">
+  <link rel="preload" href="../../menu/cormorant.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="dove.css">
+  <script type="module" src="dove.js"></script>
+</head>
+<body>
+<main>
+  <div id="stage" aria-hidden="true">
+    <div id="pages"></div>
+    <canvas></canvas>
+  </div>
+  <a class="home" href="../../" aria-label="Все открытки">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+      <rect x="2" y="2" width="6" height="6" rx="1"/><rect x="12" y="2" width="6" height="6" rx="1"/>
+      <rect x="2" y="12" width="6" height="6" rx="1"/><rect x="12" y="12" width="6" height="6" rx="1"/>
+    </svg>
+    Открытки
+  </a>
+  <div id="controls">
+    <div id="meter" aria-hidden="true"><div class="zone"></div><div class="bead"></div></div>
+    <button id="hold" aria-describedby="hint">
+      <svg viewBox="0 0 30 28" aria-hidden="true">
+        <path fill="#43517e" d="M1 22 5 13 29 2 15 20Z"/>
+        <path fill="#243360" d="m1 22 12-10 16-10-12 15-6 2Z"/>
+        <path fill="#8397b8" d="M1 22 29 2 10 12Z"/>
+        <path fill="#354472" d="m8 22 3-3 9-2-5 4Z"/>
+        <path fill="#364775" d="M2 21 0 26 12 15Z"/>
+      </svg>
+      <span>Удерживай</span>
+    </button>
+    <p id="hint">Отпусти в золотой зоне</p>
+  </div>
+  <button id="again" aria-label="Повторить полёт" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/>
+    </svg>
+    Ещё раз
+  </button>
+  <div id="status" role="status"></div>
+</main>
+</body>
+</html>

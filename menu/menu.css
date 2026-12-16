@@ -138,7 +138,7 @@ a { color: inherit }
   .face, .face img, .face span { animation: none; transform: none !important }
 }
 
-/* Keep both covers in reach without scrolling through a tilt gesture. */
+/* Keep the covers in reach without scrolling through a tilt gesture. */
 @media (max-width: 539px) {
   main:has(.card + .card) { gap: 2svh; padding-block: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom)) }
   #cards:has(.card + .card) { flex-direction: column; align-items: center; gap: 4svh }
@@ -155,3 +155,25 @@ a { color: inherit }
 
 /* Longer postcard names fit within the glass frame on narrow screens. */
 .face span { font-size: clamp(17px, min(5.2vw, 3.3svh), 29px); text-align: center; line-height: 1.1 }
+
+#cards:has(.card:nth-child(3)) {
+  gap: clamp(16px, 3.5vw, 48px);
+}
+#cards:has(.card:nth-child(3)) .card {
+  width: min(28vw, 44svh, 356px);
+}
+#cards:has(.card:nth-child(3)) span {
+  font-size: clamp(16px, min(2.85vw, 4.5svh), 29px);
+}
+@media (max-width: 539px) {
+  main:has(.card:nth-child(3)) { gap: 1.5svh }
+  #cards:has(.card:nth-child(3)) { gap: 2.15svh }
+  #cards:has(.card:nth-child(3)) .card {
+    width: min(62vw, 19.3svh, calc((81svh - max(14px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))) / 3.75));
+  }
+  #cards:has(.card:nth-child(3)) span { font-size: clamp(14px, 2.04svh, 23px) }
+}
+@media (max-width: 539px) and (orientation: landscape) {
+  #cards:has(.card:nth-child(3)) { flex-direction: row; gap: 3vw }
+  #cards:has(.card:nth-child(3)) .card { width: min(27vw, 44svh) }
+}
