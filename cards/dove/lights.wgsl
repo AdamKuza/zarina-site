@@ -28,14 +28,14 @@ fn sprite(i:u32,center:vec2f,size:vec2f,angle:f32,tint:vec3f,kind:f32)->Spark {
   let r=random;
   let bird=scene.bird;
   let unit=1./scene.screen.w;
-  let dust=vec3f(1.,.817,.53);
+  let dust=vec3f(.78,.89,1.);
   let ice=vec3f(.645,.86,1.);
   let center=bird.xy*scene.camera.w+scene.camera.yz;
   if(index==0u || index==1u) {
     let light=f.y*f.y*(1.-smoothstep(3.92,5.25,t));
     let flash=exp(-pow(abs(t-3.78)*4.7,2.));
     let charge=f.w*.013+.172*exp(-pow(abs(t-.18)*11.,2.));
-    let colour=light*ice*.45+flash*ice*.63+charge*dust;
+    let colour=light*ice*.32+flash*ice*.37+charge*dust;
     if(index==0u) {
       return sprite(i,center,bird.z*vec2f(3.7,3.2),0.,colour,1.);
     }
@@ -62,9 +62,14 @@ fn sprite(i:u32,center:vec2f,size:vec2f,angle:f32,tint:vec3f,kind:f32)->Spark {
     return sprite(i,point,vec2f(.005+r.y*.008),0.,ice*fade*.75,0.);
   }
   if(index<820u) {
-    let drift=vec2f((r.x-.5)*min(2.,aspect+.08)+.028*sin(phase*.42+k),fract(r.y+phase*(.012+r.z*.013))-.5);
-    let size=max(1.6*unit,.002+r.x*.004);
-    return sprite(i,drift,vec2f(size),0.,mix(dust,ice,r.z)*(.25+.21*sin(k+phase*1.6)),0.);
+    let wind=.36+.071*sin(phase*.93);
+    let drop=phase*(.58+r.z*.84);
+    let y=.52-1.04*fract(r.y+drop);
+    let x=aspect*(fract(r.x+wind*y/aspect-.045*phase)-.5);
+    let len=.004+.021*r.z*r.z;
+    let size=vec2f(max(unit*.88,.00047),len);
+    let strength=(1.-smoothstep(.23,2.64,t))*(.046+.24*r.z*r.z);
+    return sprite(i,vec2f(x,y),size,-atan(wind),ice*strength,2.);
   }
 
   // Points start on the same triangles that form the last upstroke. An
@@ -86,11 +91,11 @@ fn sprite(i:u32,center:vec2f,size:vec2f,angle:f32,tint:vec3f,kind:f32)->Spark {
   let glow=smoothstep(5.8,7.3,t);
   let glint=pow(.5+.5*flicker,12.)*step(.96,r.z);
   let sz=mix(.0034+.006*r.z,.0062*width,settle);
-  let size=max(sz,1.65*unit)+.007*glint;
+  let size=max(sz,1.65*unit)+.006*glint;
   if(index%6u==0u && settle>.0) {
     return sprite(i,p,vec2f(size+settle*.049*width),angle,ice*fade*mix(.5,.023,settle),0.);
   }
-  let brightness=mix(.36+.34*r.z,.74,glow)*(.78+.27*flicker)+glint;
+  let brightness=mix(.21+.21*r.z,.63,glow)*(.78+.27*flicker)+glint;
   return sprite(i,p,vec2f(size),angle,mix(ice,vec3f(1.,.976,.89),r.y)*fade*brightness,0.);
 }
 
