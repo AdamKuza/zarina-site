@@ -93,7 +93,7 @@ export async function makeStage(device,format,source,word,samples=4) {
     const aspect=width/height;
     const {floor,span}=framing(aspect);
     uniforms.set([aspect,time,opening,height,tilt,shiftX,shiftY,zoom,flight,light,burst,charge,
-      x,y,scale,floor,span*.228,.272,Math.min(.087,span*.144),Math.min(.82*aspect,.92)]);
+      x,y,scale,floor,span*.166,.259,Math.min(.078,span*.119),Math.min(.82*aspect,.92)]);
     device.queue.writeBuffer(globals,0,uniforms);
     const encoder=device.createCommandEncoder();
     const pass=encoder.beginRenderPass({

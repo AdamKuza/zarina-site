@@ -1,8 +1,7 @@
 import { mesh, sin, cos, PI, mix, smooth, min, max } from './paper.js';
 
-const cream=0xfff9e9, snow=0xfffef9, pearl=0xf2eedf, pale=0xefeef5;
-const lilac=0xd6d6ee, shadow=0xadb4d9, neck=0xe6e6fa, amber=0xe88c44;
-const plus=(p,q)=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]];
+const steel=0x5e788e, crown=0x3b586e, slate=0x314757, ash=0x465f74;
+const graphite=0x1b2b3d, shadow=0x0b1626, neck=0x284654, claw=0x583f44;
 const lerp=(p,q,v)=>[mix(p[0],q[0],v),mix(p[1],q[1],v),mix(p[2],q[2],v)];
 
 // The wing is composed of scored strips. Their chord runs along the body
@@ -20,7 +19,7 @@ export function makeDove() {
     const rest=1-jump;
     const crouch=(flying?1:charge)*(1-smooth(.02,.18,t));
     const breath=.014*sin(2.64*time)*rest;
-    const peck=(sin(time*1.52)*.042+.14*Math.pow(max(0,cos(time*.93)),16))*rest;
+    const peck=(sin(time*1.52)*.016+.041*Math.pow(max(0,cos(time*.93)),16))*rest;
     const pitch=.24*jump+.16*sin(t*1.63)*jump+.69*smooth(.8,2.3,t)+.09*crouch-.04*peck;
     const yaw=-.272+.059*sin(time*1.08)*rest+1.84*smooth(.02,1.52,t)+.33*sin(t*2.35)*jump*(1-smooth(2.3,3.8,t));
     const bank=jump*(.31*sin(t*2.72)* (1-smooth(2,3.8,t))-.17+.1*sin(t*1.5));
@@ -32,7 +31,12 @@ export function makeDove() {
     const spread=flying?mix(.36,1,fold):charge*.45;
     function pt(x,y,z,feet=false) {
       if(!feet){
-        const lift=smooth(.16,.84,y);
+        // Tuck the head into the wind. The bill and eye share this rotation.
+        const lean=rest*smooth(.28,.65,y);
+        const dx=x-.63,dy=y-.82;
+        x+=lean*(.09+.183*dy-.017*dx);
+        y-=lean*(.1+.183*dx+.017*dy);
+        const lift=smooth(.16,.68,y);
         y+=sink+lift*(.083*crouch-peck+.066*miss);
         x+=lift*(.083*crouch+.33*peck+.023*sin(time*2.5)*rest);
         const h=x*C-y*S;
@@ -54,44 +58,44 @@ export function makeDove() {
       for(let i=0;i<5;i++)quad(a[i],a[(i+1)%5],b[(i+1)%5],b[i],colour);
     }
 
-    // Little folded copper feet tuck up under the breast.
+    // Little folded russet feet tuck up under the breast.
     for(const s of [-1,1]){
       const x=-.02-s*.103,z=.166*s;
       const foot=(dx,dy,dz)=>lerp([x+dx,-.821+dy,z+dz],[-.64+dx*.42,-.372+dy*.39,z+dz*.6],jump);
       const ankle=foot(0,0,0);
-      rod([x+.12,-.374+sink,z],ankle,.042,0xd78854,true);
+      rod([x+.12,-.374+sink,z],ankle,.042,0x925452,true);
       for(const i of [-1,0,1]){
         const mid=foot(.078,.018,i*.056);
-        rod(ankle,mid,.031,0xe69958,true);
-        rod(mid,foot(i===0?.254:.182,-.02,i*.113),.026,0xf2a257,true);
+        rod(ankle,mid,.031,0x9b5b54,true);
+        rod(mid,foot(i===0?.254:.182,-.02,i*.113),.026,0x7d4744,true);
       }
-      rod(ankle,foot(-.112,-.018,0),.026,amber,true);
+      rod(ankle,foot(-.112,-.018,0),.026,claw,true);
     }
     // A fan of tail feathers, each with a lit ridge.
     for(let i=-3;i<=3;i++){
       const a=i/3;
       const end=-1.91+Math.abs(a)*.22;
-      const h=.33+a*.154+a*a*.055+.096*charge-.26*jump;
+      const h=.285+a*.105+a*a*.036+.096*charge-.23*jump+.021*sin(time*4.6+a*2.)*rest;
       const z=a*(.34+.42*jump);
       const root=pt(-.37,-.13,.14*a);
       const width=.109+.044*jump;
-      const edge=pt(end+.06,h-.087,z-width),tip=pt(end,h,z),far=pt(end+.045,h-.011,z+width);
+      const edge=pt(end+.06,h-.096,z-width),tip=pt(end,h,z),far=pt(end+.045,h+.018,z+width);
       const spine=pt(-1.16,.179+a*.082+a*a*.04-.125*jump,z*.58);
       tri(root,spine,edge,neck);
-      tri(spine,tip,edge,cream);
-      tri(root,far,spine,lilac);
-      tri(spine,far,tip,pearl);
+      tri(spine,tip,edge,steel);
+      tri(root,far,spine,graphite);
+      tri(spine,far,tip,slate);
     }
 
     // A single continuous sheet from belly to forehead. The smaller, denser
-    // rings around the head keep a gentle silhouette next to the deep folds.
+    // rings around the head define a squared crown and a broad chest.
     const rows=[
-      [-.54,.063,.05,.05,shadow],[-.465,.064,.422,.275,lilac],
-      [-.29,-.032,.767,.418,neck],[-.036,-.104,1.01,.497,pale],
-      [.19,-.048,.98,.478,cream],[.37,.174,.746,.411,pearl],
-      [.522,.44,.49,.332,pale],[.674,.58,.376,.326,cream],
-      [.832,.63,.387,.346,snow],[.997,.631,.33,.298,snow],
-      [1.124,.61,.194,.198,cream],[1.166,.59,.049,.063,cream]
+      [-.54,.063,.05,.05,shadow],[-.465,.064,.422,.275,graphite],
+      [-.29,-.032,.767,.418,neck],[-.036,-.104,1.01,.497,ash],
+      [.19,-.048,.98,.478,slate],[.37,.174,.762,.427,neck],
+      [.522,.44,.51,.365,0x195060],[.674,.58,.376,.326,0x1e364c],
+      [.832,.63,.387,.346,crown],[.997,.631,.33,.298,crown],
+      [1.095,.59,.216,.213,crown],[1.127,.59,.049,.063,crown]
     ];
     let prev;
     for(const [y,x,w,d,c] of rows){
@@ -109,31 +113,39 @@ export function makeDove() {
       }
       prev=ring;
     }
-    for(let j=0;j<14;j++) tri(prev[j],prev[(j+1)%14],pt(.59,1.17,0),snow);
-    const tip=pt(1.295,.735,0),bridge=pt(.967,.873,0),chin=pt(.916,.658,0);
+    for(let j=0;j<14;j++) tri(prev[j],prev[(j+1)%14],pt(.59,1.13,0),crown);
+    const tip=pt(1.316,.715,0),bridge=pt(.967,.873,0),chin=pt(.916,.658,0);
     for(const s of [-1,1]){
       const base=pt(.948,.766,s*.139);
-      tri(base,tip,bridge,0xffbb60);
-      tri(base,tip,chin,0xeb8742);
-      tri(bridge,base,chin,0xde8e46);
-      tri(base,pt(1.221,.742,s*.038),pt(.955,.75,s*.142),0x995435);
-      // Layered paper eye, ink pupil and tiny specular catchlight.
+      tri(base,tip,bridge,0x9eaab6);
+      tri(base,tip,chin,0x4c5561);
+      tri(bridge,base,chin,0x69798a);
+      tri(base,pt(1.221,.742,s*.038),pt(.955,.75,s*.142),0x09131f);
+      // A slanted fold overlaps the iris. The eye narrows as the wings tense.
       shape.set(7);
-      function disc(cx,cy,depth,r,col){
-        const eye=(u,v)=>pt(cx+u,cy+v,(depth-.43*u-.125*v)*s);
-        const center=eye(0,0);
-        let last=eye(r,0);
-        for(let i=1;i<=16;i++){
-          const a=i*PI/8;
-          const p=eye(r*cos(a),r*sin(a));
+      const eye=(u,v,d=0)=>pt(.765+u,.854+v,(.334-.425*u-.125*v+d)*s);
+      function lens(radius,depth,col,offset=0){
+        const center=eye(offset,-.01,depth);
+        let last=eye(offset+radius,-.01,depth);
+        for(let i=1;i<=20;i++){
+          const a=i*PI/10;
+          const p=eye(offset+radius*cos(a),-.01+radius*sin(a),depth);
           tri(center,last,p,col);
           last=p;
         }
       }
-      disc(.775,.862,.318,.078,0xe4b276);
-      disc(.775,.862,.322,.066,0x151932);
-      disc(.79,.888,.322,.018,0xfffefa);
-      disc(.755,.839,.342,.007,0x909bc2);
+      lens(.106,0,0x07101b);
+      lens(.079,.005,0xb63816);
+      lens(.062,.009,0xff842e);
+      lens(.034,.013,0x160c0c,.012);
+      tri(eye(-.025,-.012,.02),eye(-.009,.008,.02),eye(.001,-.018,.02),0xffecbd);
+      const lid=.022-.024*charge;
+      const left=eye(-.153,lid+.043,.023),right=eye(.139,lid-.061,.023);
+      const ridge=eye(-.019,.138,.007);
+      tri(left,right,ridge,0x101f2c);
+      tri(left,ridge,eye(-.237,.103,-.063),0x466379);
+      tri(right,ridge,eye(.129,.079,-.027),0x284057);
+      tri(left,right,eye(-.128,lid+.023,.025),0x060b11);
       shape.set(6);
     }
 
@@ -163,10 +175,10 @@ export function makeDove() {
           [spanX+.151*u,.049+h*.59,length-.178*u*u]);
         const l=side(-1),r=side(1),point=wing([left-.133,high+.033,height],[spanX,.064,length+.108]);
         const mid=wing([end,.011+.23*a,.491-.061*a],[spanX*.61,.15,.68*length]);
-        tri(root,mid,l,pale);
-        tri(l,mid,point,cream);
+        tri(root,mid,l,ash);
+        tri(l,mid,point,steel);
         tri(root,r,mid,neck);
-        tri(mid,r,point,i%2?lilac:0xe4e4f3);
+        tri(mid,r,point,i%2?graphite:0x314354);
       }
       // The covert feathers overlap the bases of the longer flight feathers.
       const ridge=wing([.13,.09,.647],[.08,.22,.38]);
@@ -175,12 +187,12 @@ export function makeDove() {
       const shoulder=wing([.581,.069,.327],[.31,-.034,.01]);
       const low=wing([.26,-.227,.438],[-.38,.064,.11]);
       const back=wing([-.319,-.299,.515],[-.81,.08,.6]);
-      tri(peak,root,shoulder,cream);
-      tri(ridge,peak,shoulder,snow);
-      tri(ridge,shoulder,low,pale);
-      tri(ridge,low,back,lilac);
-      tri(ridge,peak,upper,0xfffaeb);
-      tri(root,peak,upper,snow);
+      tri(peak,root,shoulder,steel);
+      tri(ridge,peak,shoulder,crown);
+      tri(ridge,shoulder,low,ash);
+      tri(ridge,low,back,graphite);
+      tri(ridge,peak,upper,0x7394a6);
+      tri(root,peak,upper,crown);
       let last=back;
       for(let i=1;i<=6;i++){
         const a=i/6;
@@ -188,11 +200,11 @@ export function makeDove() {
           [-.72+1.1*a,.12, .58+.64*sin(a*1.98)]);
         const tip=wing([-.49-.74*sin((a-.08)*2.78),-.293+.69*(a-.08),.559],
           [-.87+1.26*a,.095,.77+.69*sin((a-.08)*1.98)]);
-        tri(ridge,last,tip,i<3?neck:cream);
-        tri(ridge,tip,edge,i<3?lilac:pale);
+        tri(ridge,last,tip,i<3?neck:steel);
+        tri(ridge,tip,edge,i<3?graphite:ash);
         last=edge;
       }
-      tri(last,ridge,upper,cream);
+      tri(last,ridge,upper,steel);
     }
     return shape;
   }
